@@ -5,13 +5,12 @@
     "jsx": "react",
     "target": "ES2022",
     "module": "ESNext",
-    "moduleResolution": "node",
-    "allowSyntheticDefaultImports": true,
+    "moduleResolution": "bundler",
+    "rootDir": "./src",
     "outDir": "./dist/esm",
     "declaration": true,
     "declarationDir": "./dist",
-    "sourceMap": true,
+    "sourceMap": true
   },
-  "include": ["./src/**/*"],
-  "exclude": ["node_modules"]
+  "include": ["src"]
 }

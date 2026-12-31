@@ -1,4 +1,9 @@
 node_modules
 dist
+test-results
+playwright-report
+*.tgz
+packages/react-truncate-list/README.md
+packages/react-truncate-list/LICENSE.md
 
 .DS_Store

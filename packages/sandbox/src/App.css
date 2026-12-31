@@ -1,75 +1,207 @@
+:root {
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+  color: #192535;
+  background: #fafbfc;
+  --accent: #075fcd;
+  --line: #dce2e9;
+}
+
 * {
-  box-sizing: inherit;
+  box-sizing: border-box;
 }
 
 body {
-  box-sizing: border-box;
-  font-family: sans-serif;
+  margin: 0;
 }
 
-.demo {
-  background-color: #f0f0f0;
-  padding: 16px;
+main {
+  width: min(940px, 92%);
+  margin: 0 auto;
 }
 
-.card {
-  padding: 8px;
-  border: 1px solid #f0f0f0;
-  border-radius: 4px;
-  background-color: #fff;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.07);
-}
-
-.list {
-  padding: 4px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-content: flex-start;
-  align-items: center;
-}
-
-.list.resizable {
-  width: 300px;
-  height: 72px;
-  max-height: none;
-  resize: both;
-  background-color: #fff;
-}
-
-.list.expandable {
-  width: 300px;
-  max-height: 36px;
-  background-color: #fff;
-}
-
-.list.expandable.expanded {
-  max-height: none;
-}
-
-.listItem {
+header,
+strong,
+.heading,
+.examples,
+.stage {
   display: flex;
   align-items: center;
-  white-space: nowrap;
-  height: 28px;
-  padding: 0 12px;
-  font-size: 14px;
-  border: 1px solid #d9d9d9;
-  border-radius: 2px;
-  color: rgba(0, 0, 0, 0.65);
-  background-color: #fafafa;
 }
 
-.expandButton {
-  height: 28px;
-  font-size: 14px;
-  border: none;
-  padding: 0 4px;
-  color: #1890ff;
-  background-color: transparent;
+header,
+.heading {
+  justify-content: space-between;
+}
+
+header {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+strong {
+  gap: 10px;
+  font-size: 17px;
+  letter-spacing: -0.5px;
+}
+
+.mark {
+  color: white;
+  background: var(--accent);
+  padding: 0 6px;
+  border-radius: 7px;
+  letter-spacing: 1px;
+}
+
+a,
+button,
+select {
+  color: #48596f;
+  font:
+    500 14px system-ui,
+    sans-serif;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.radio-label {
+button {
+  border: 0;
+  background: none;
+  padding: 8px 12px;
+  border-radius: 7px;
+}
+
+a:hover,
+button:hover {
+  color: var(--accent);
+}
+
+button:hover,
+button[aria-pressed="true"] {
+  background: #e7f1ff;
+  color: var(--accent);
+}
+
+.heading {
+  margin: 48px 0 20px;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(28px, 4vw, 38px);
+  letter-spacing: -0.04em;
+}
+
+section {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 4px 16px #243d5b08;
+}
+
+.examples {
+  flex-wrap: wrap;
+  padding: 12px;
+  gap: 4px;
+}
+
+.stage {
+  justify-content: center;
+  min-height: 300px;
+  padding: 32px 16px;
+  border-block: 1px solid var(--line);
+  background: radial-gradient(#d8e0ea 1px, transparent 1px) center / 16px 16px #f4f7fb;
+}
+
+.frame {
+  min-width: min(100%, 136px);
+  padding: 16px;
+  background: white;
+  border: 1px solid #9dbcdf;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px #14305312;
+}
+
+.list {
+  --tag-height: 32px;
+  --gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: var(--gap);
+}
+
+.city,
+.more {
   display: block;
+  height: var(--tag-height);
+  padding: 0 12px;
+  border-radius: 16px;
+  background: #edf1f6;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: var(--tag-height);
+}
+
+.more {
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+}
+
+button.more:hover {
+  background: #094c9e;
+  color: white;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 24px 36px;
+  padding: 24px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+label span {
+  float: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+input,
+select {
+  display: block;
+  width: 100%;
+  margin: 12px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+p {
+  color: #536277;
+  margin: 18px 0 40px;
+}
+
+@media (max-width: 560px) {
+  header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 16px 0;
+  }
+
+  .heading {
+    margin: 24px 0 12px;
+  }
+
+  .examples {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .stage {
+    min-height: 200px;
+  }
 }

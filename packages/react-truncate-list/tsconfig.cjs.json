@@ -1,12 +1,12 @@
 {
   "compilerOptions": {
+    "strict": true,
     "lib": ["DOM", "ES2022"],
     "jsx": "react",
     "target": "ES2015",
-    "module": "CommonJS",
-    "allowSyntheticDefaultImports": true,
+    "module": "Node16",
+    "rootDir": "./src",
     "outDir": "./dist/cjs"
   },
-  "include": ["./src/**/*"],
-  "exclude": ["./node_modules"]
+  "include": ["src"]
 }

@@ -4,7 +4,8 @@
   "description": "Truncate a list of elements with a symbol or component of your choice",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/maladr0it/react-truncate-list.git"
+    "url": "git+https://github.com/maladr0it/react-truncate-list.git",
+    "directory": "packages/react-truncate-list"
   },
   "author": "bradford.lachlan@gmail.com",
   "keywords": [
@@ -17,8 +18,8 @@
   "scripts": {
     "clean": "rm -rf dist",
     "build": "npm run clean && tsc && tsc -p tsconfig.cjs.json && cp src/styles.css dist/styles.css",
-    "build:dev": "tsc && cp src/styles.css dist/styles.css",
-    "dev": "node ./scripts/watch.mjs src 'npm run build:dev'"
+    "prepack": "npm run build && cp ../../README.md ../../LICENSE.md .",
+    "prepublishOnly": "npm --prefix ../.. test"
   },
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
@@ -30,11 +31,8 @@
     "CHANGELOG.md"
   ],
   "devDependencies": {
-    "@types/react": "^19.2.14",
-    "eslint": "^9.39.2",
-    "eslint-plugin-react-hooks": "^7.0.1",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.55.0"
+    "@types/react": "^19.3.4",
+    "typescript": "^7.1.2"
   },
   "peerDependencies": {
     "react": ">=16.8.0"
