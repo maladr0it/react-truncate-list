@@ -20,6 +20,11 @@ h1 {
   font-size: 20px;
 }
 
+h2 {
+  font-size: 16px;
+  margin: 24px 0 0;
+}
+
 a {
   color: #175aba;
 }
@@ -40,6 +45,7 @@ label {
 }
 
 input,
+select,
 button {
   font: inherit;
   padding: 4px 8px;
@@ -49,6 +55,51 @@ button {
 
 input[type="number"] {
   width: 88px;
+}
+
+.slider {
+  flex: 1 1 148px;
+  max-width: 190px;
+  grid-template-columns: 1fr auto;
+}
+
+.slider span {
+  color: #475a70;
+  font-variant-numeric: tabular-nums;
+}
+
+.slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: #175aba;
+  margin: 0;
+  padding: 7px 0;
+}
+
+.stress-inputs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: white;
+  padding: 8px 0 12px;
+  border-bottom: 1px solid #d9e1eb;
+}
+
+.stress-inputs .slider:first-child {
+  flex: 2 1 260px;
+}
+
+.stress-inputs .slider {
+  max-width: none;
+}
+
+.stress-inputs button {
+  min-width: 128px;
+}
+
+.stress-cases p {
+  color: #475a70;
+  margin: 2px 0;
 }
 
 button {
@@ -69,11 +120,12 @@ button:hover {
 .preview {
   outline: 1px dashed #95a9bd;
   outline-offset: 6px;
-  margin: 32px 7px;
+  margin: 16px 7px 32px;
   max-width: calc(100% - 14px);
 }
 
 .city,
+.more,
 .list button,
 .chip,
 .count {
@@ -91,28 +143,21 @@ button:hover {
   background: #e9eff5;
 }
 
-table.preview {
-  margin-block: 12px;
-  max-width: none;
-  table-layout: fixed;
-  border-collapse: collapse;
-}
-
-td {
-  padding: 0;
-}
-
-tr + tr td {
-  padding-top: 16px;
+.stress-cases .preview {
+  min-height: 20px;
 }
 
 .chip,
 .count {
+  display: grid;
+  place-items: center;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
   padding: 0;
 }
 
 .count {
-  width: 56px;
+  width: max-content;
+  padding: 0 8px;
 }

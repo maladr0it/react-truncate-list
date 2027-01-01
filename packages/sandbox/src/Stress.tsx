@@ -1,5 +1,8 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useDeferredValue, useEffect, useState } from "react";
 import { TruncatedRows } from "react-truncate-list";
+import { Slider } from "./Slider";
+import { stressCases, type StressCase } from "./stressCases";
+import { useDebouncedResize } from "./useDebouncedResize";
 
 const params = new URLSearchParams(location.search);
 
@@ -8,47 +11,50 @@ function size(name: string, fallback: number, max: number) {
   return Number.isInteger(n) && n >= 1 && n <= max ? n : fallback;
 }
 
-const lists = size("lists", 30, 100);
-const items = size("items", 100, 1000);
+type ExampleProps = { layout: StressCase; items: number; delay: number };
 
-// Resize just the table. Each list must update from its own ResizeObserver.
-const Cases = memo(function Cases() {
+// The width slider resizes the parent. Each list responds through its own ResizeObserver.
+const Example = memo(function Example({ layout, items, delay }: ExampleProps) {
+  const onResize = useDebouncedResize(delay);
+  const Tag = layout.rtl ? "li" : "span";
+
   return (
-    <tbody>
-      {Array.from({ length: lists }, (_, i) => {
-        const rtl = i % 2 === 1;
-        const Tag = rtl ? "li" : "span";
-        const maxRows = [1, 2, undefined, 3][Math.floor(i / 2) % 4];
-        return (
-          <tr key={i}>
-            <td dir={rtl ? "rtl" : "ltr"}>
-              <TruncatedRows
-                as={rtl ? "ul" : "div"}
-                maxRows={maxRows}
-                style={{ maxHeight: i % 8 >= 4 ? 72 : undefined }}
-                renderTruncator={({ hiddenItemsCount }) => (
-                  <span className="count" dir="ltr">
-                    +{hiddenItemsCount}
-                  </span>
-                )}
-              >
-                {Array.from({ length: items }, (_, j) => (
-                  <Tag className="chip" style={{ width: 48 + (j % 3) * 16 }} key={j}>
-                    {j + 1}
-                  </Tag>
-                ))}
-              </TruncatedRows>
-            </td>
-          </tr>
-        );
-      })}
-    </tbody>
+    <TruncatedRows
+      as={layout.rtl ? "ul" : "div"}
+      maxRows={layout.maxRows}
+      gap={layout.gap}
+      style={{ maxHeight: layout.maxHeight }}
+      onResize={delay ? onResize : undefined}
+      renderTruncator={({ hiddenItemsCount }) => (
+        <span className="count" dir="ltr" style={{ height: layout.labelHeight }}>
+          {layout.label(hiddenItemsCount)}
+        </span>
+      )}
+    >
+      {Array.from({ length: items }, (_, i) => (
+        <Tag className="chip" key={i} style={layout.chip(i)}>
+          {i + 1}
+        </Tag>
+      ))}
+    </TruncatedRows>
   );
 });
 
 export function Stress() {
-  const [width, setWidth] = useState(420);
+  const [items, setItems] = useState(size("items", 13, 1000));
+  const [delay, setDelay] = useState(size("debounce", 0, 5000));
+  const [width, setWidth] = useState(size("width", 420, 1000));
   const [running, setRunning] = useState(false);
+  const renderedItems = useDeferredValue(items);
+
+  // Keep the case reproducible without writing browser history on every drag frame.
+  useEffect(() => {
+    if (running) return;
+    const timer = window.setTimeout(() => {
+      history.replaceState(null, "", `?items=${items}&debounce=${delay}&width=${width}`);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [items, delay, width, running]);
 
   useEffect(() => {
     if (!running) return;
@@ -64,30 +70,33 @@ export function Stress() {
 
   return (
     <>
-      <form className="inputs">
-        <label>
-          Lists
-          <input type="number" name="lists" min="1" max="100" defaultValue={lists} required />
-        </label>
-        <label>
-          Items per list
-          <input type="number" name="items" min="1" max="1000" defaultValue={items} required />
-        </label>
-        <button>Load</button>
-        <label>
-          Table width (px)
-          <input type="number" min="1" value={width} disabled={running} onChange={(e) => setWidth(+e.target.value)} />
-        </label>
+      <div className="inputs stress-inputs">
+        <Slider
+          label="Max width"
+          min={1}
+          max={1000}
+          value={width}
+          text={`${width}px`}
+          disabled={running}
+          onChange={setWidth}
+        />
+        <Slider label="Items" min={1} max={1000} value={items} onChange={setItems} />
+        <Slider label="Debounce" max={5000} value={delay} text={`${delay} ms`} onChange={setDelay} />
         <button type="button" onClick={() => setRunning(!running)}>
           {running ? "Stop" : "Run resize test"}
         </button>
-        <output>{lists * items} items</output>
         <a href="/stress">Reset</a>
-      </form>
-      <div style={{ overflowX: "auto" }}>
-        <table className="preview" style={{ width }}>
-          <Cases />
-        </table>
+      </div>
+      <div className="stress-cases">
+        {stressCases.map((layout) => (
+          <section key={layout.title}>
+            <h2>{layout.title}</h2>
+            <p>{layout.hint}</p>
+            <div className="preview" dir={layout.rtl ? "rtl" : "ltr"} style={{ maxWidth: width }}>
+              <Example layout={layout} items={renderedItems} delay={delay} />
+            </div>
+          </section>
+        ))}
       </div>
     </>
   );
