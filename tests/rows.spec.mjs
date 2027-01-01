@@ -189,3 +189,97 @@ test("changing only renderTruncator can reclaim space with stable children", asy
   await page.evaluate(() => globalThis.rows.changeRenderer());
   await expect(page.locator(".chip:visible")).toHaveCount(2);
 });
+
+async function mountTable(page, options = {}) {
+  await page.evaluate((args) => {
+    globalThis.errors = [];
+    globalThis.addEventListener("error", (event) => globalThis.errors.push(event.message));
+    globalThis.rows.renderTable(args);
+  }, options);
+}
+
+async function resizeTable(page, width) {
+  await page.locator("table").evaluate((table, w) => { table.style.width = w + "px"; }, width);
+}
+
+async function checkTable(page, lists, items, oneRow, twoRows) {
+  const expected = Array.from({ length: lists }, (_, i) => {
+    const visible = i % 8 < 2 ? oneRow : twoRows;
+    return [visible, visible === items ? "" : "+" + (items - visible), true];
+  });
+  await expect
+    .poll(() =>
+      page.locator("td > *").evaluateAll((boxes) =>
+        boxes.map((box) => {
+          const bounds = box.getBoundingClientRect();
+          const shown = Array.from(box.children).filter((el) => el.getClientRects().length);
+          const inside = shown.every((el) => {
+            const r = el.getBoundingClientRect();
+            return r.left >= bounds.left && r.right <= bounds.right && r.bottom <= bounds.bottom;
+          });
+          return [
+            shown.filter((el) => el.matches(".chip")).length,
+            box.querySelector(".count")?.textContent ?? "",
+            inside,
+          ];
+        }),
+      ),
+    )
+    .toEqual(expected);
+  expect(await page.evaluate(() => globalThis.errors)).toEqual([]);
+}
+
+test("resizing table cells respects both directions and both limits without observer errors", async ({ page }) => {
+  await mountTable(page);
+  await expect(page.locator("td[dir=rtl] > ul > li.chip")).toHaveCount(24);
+  await expect(page.locator("td[dir=ltr] > div > span.chip")).toHaveCount(24);
+  // Chips cycle through widths of 48, 64 and 80px with 8px gaps and a 56px control.
+  for (const [width, oneRow, twoRows] of [
+    [350, 4, 6],
+    [130, 1, 2],
+    [320, 3, 6],
+    [65, 0, 1],
+    [510, 6, 6],
+    [150, 1, 3],
+    [350, 4, 6],
+  ]) {
+    await resizeTable(page, width);
+    await checkTable(page, 8, 6, oneRow, twoRows);
+  }
+});
+
+test("a long list reveals multiple batches after widening", async ({ page }) => {
+  await mountTable(page, { lists: 2, items: 1000 });
+  await resizeTable(page, 130);
+  await checkTable(page, 2, 1000, 1, 1);
+  await resizeTable(page, 2000);
+  await checkTable(page, 2, 1000, 27, 27);
+});
+
+test("debounced cells wait for the last resize and update independently", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+  await mountTable(page, { items: 5, delay: 200 });
+  await checkTable(page, 8, 5, 5, 5);
+  await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
+
+  const resize = async (value) => {
+    await resizeTable(page, value);
+    await waitForResize(page.locator("table"));
+    await page.clock.runFor(125);
+  };
+  await resize(320);
+  await resize(130);
+  // The first deadline has passed, but the second resize reset every timer.
+  await expect(page.locator(".count")).toHaveCount(0);
+  await page.clock.runFor(125);
+  await checkTable(page, 8, 5, 1, 2);
+
+  // A responsive label changes size during a drag that returns to its starting width.
+  // The callback must still run a fresh fit after the final debounce interval.
+  await resize(320);
+  await page.addStyleTag({ content: ".chip { width: 36px !important }" });
+  await resize(130);
+  await expect(page.locator(".count")).toHaveCount(8);
+  await page.clock.runFor(125);
+  await checkTable(page, 8, 5, 1, 5);
+});

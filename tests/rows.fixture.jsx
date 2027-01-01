@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { TruncatedRows } from "react-truncate-list";
 import "react-truncate-list/dist/styles.css";
+import { useDebouncedResize } from "../packages/sandbox/src/useDebouncedResize";
 
 const root = createRoot(document.querySelector("main"));
 export const ref = React.createRef();
@@ -67,4 +68,40 @@ export function render(length, label = "count") {
     </TruncatedRows>,
   ));
   return calls;
+}
+
+// Identical cells isolate ResizeObserver delivery, independent timers and long lists.
+function Cell({ index, items, delay }) {
+  const onResize = useDebouncedResize(delay);
+  const rtl = index % 2 === 1;
+  const Tag = rtl ? "li" : "span";
+  return (
+    <td dir={rtl ? "rtl" : "ltr"} style={{ padding: 0 }}>
+      <TruncatedRows
+        as={rtl ? "ul" : "div"}
+        maxRows={[1, 2, undefined, 3][Math.floor(index / 2) % 4]}
+        style={{ maxHeight: index % 8 >= 4 ? 72 : undefined }}
+        onResize={delay ? onResize : undefined}
+        renderTruncator={({ hiddenItemsCount }) => (
+          <span className="count" style={{ width: 56, height: 32 }}>+{hiddenItemsCount}</span>
+        )}
+      >
+        {Array.from({ length: items }, (_, i) => (
+          <Tag key={i} className="chip" style={{ width: 48 + (i % 3) * 16, height: 32 }}>{i + 1}</Tag>
+        ))}
+      </TruncatedRows>
+    </td>
+  );
+}
+
+export function renderTable({ lists = 8, items = 6, delay = 0 }) {
+  flushSync(() => root.render(
+    <table style={{ width: 420, tableLayout: "fixed", borderCollapse: "collapse" }}>
+      <tbody>
+        {Array.from({ length: lists }, (_, i) => (
+          <tr key={i}><Cell index={i} items={items} delay={delay} /></tr>
+        ))}
+      </tbody>
+    </table>,
+  ));
 }

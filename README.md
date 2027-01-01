@@ -17,13 +17,11 @@ Use Node.js 24 in the repository root. Run `npm ci` on a fresh checkout.
 Use the origin Vite prints. Development loads the library source directly. Playwright uses the built package, installs headless Chromium on the first `npm test` and serves the build on port 4179.
 
 - `/` shows two lists with the same **Max width**, **Max height** and **Items** sliders. Drag **Max width** to compare immediate updates with a 300 ms debounce. Set **Max height** to the leftmost position for no height limit. Clear **Max rows** for no row limit. Use **+N more** and **Show less** in the first list to test expansion and keyboard focus.
-- `/stress` renders 30 table cells with 100 chips each. **Mixed heights and labels** pairs each layout with its right-to-left mirror. Chips range from 20px to 64px high. Try `/stress?lists=8&items=13` and `/stress?lists=8&items=103` to cross the label changes at 10 and 100 hidden items.
-- Choose **Uniform heights** for repeatable 32px rows and a fixed 56px control. Try `/stress?layout=uniform&lists=2&items=1000` for long lists or `/stress?lists=100&items=20` for many observers. The page accepts 1–100 lists and 1–1000 items per list.
-- Drag **Lists**, **Items per list**, **Debounce** or **Table width** to update the preview live. Use the arrow keys for single steps. Copy the URL after a drag to reproduce the case, including the width. **Reset** restores the defaults.
-- **Run resize test** sweeps from 816px to 96px and back over 121 frames, then stops. The lists stay mounted. The table alternates left-to-right divs and right-to-left lists, using row limits, CSS height limits and both together.
-- Set **Debounce** to exercise `onResize` with a separate timer per cell. Try `/stress?lists=8&items=5&debounce=200&width=320`. Zero uses the default scheduling.
+- `/stress` shows six cases once each. Drag **Max width** to compare a growing label, uneven heights, an oversized first item, a tall control, fractional widths in right-to-left order and full-width rows. Each example also fits the available screen width.
+- Try `/stress?items=13&width=479` and press the right arrow on **Max width** to reveal the 480px first item. Try 13 or 103 **Items** and drag the width across the label changes at 10 and 100 hidden items. Copy the URL after a drag to reproduce the settings.
+- **Debounce** sets a separate resize timer per example. Zero uses the default scheduling. **Run resize test** sweeps from 816px to 96px and back over 121 frames. Try `/stress?items=500&debounce=200` for 3,000 chips. **Reset** restores the defaults.
 
-Edit the library in `packages/react-truncate-list/src/index.tsx` and `styles.css`. The pages live in `packages/sandbox/src/App.tsx` and `Stress.tsx`. Use `tests/list.spec.mjs` for the playground, `tests/stress.spec.mjs` for tables and `tests/rows.spec.mjs` for custom renderers and refs. The mixed stress tests ask Chromium to wrap each possible prefix with its real label, then compare the longest fit with the visible chips and control.
+Edit the library in `packages/react-truncate-list/src/index.tsx` and `styles.css`. The pages live in `packages/sandbox/src/App.tsx` and `Stress.tsx`. Add layouts to `stressCases.ts`. The tests in `tests/stress.spec.mjs` ask Chromium to wrap each possible prefix with its real label and compare the longest fit with the visible chips and control. Use `tests/list.spec.mjs` for the playground and `tests/rows.spec.mjs` for custom renderers, refs, long lists and repeated table cells.
 
 ## Integrate in a React app
 
