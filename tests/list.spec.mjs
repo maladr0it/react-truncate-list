@@ -72,6 +72,33 @@ test("a media query can raise the CSS limit without changing the list width", as
   await expect(list).toHaveCSS("width", "420px");
 });
 
+test("full-width items follow the height of a dashboard panel", async ({ page }) => {
+  await page.goto("/");
+  await page.addStyleTag({
+    content: `
+      .preview { container-type: size; height: 112px }
+      .list { height: 100%; max-height: 100cqh }
+      .city { width: 100% }
+    `,
+  });
+  await page.getByLabel("Max rows").clear();
+  const list = page.locator(".list");
+  const panel = page.locator(".preview");
+  for (const [height, visible] of [
+    [112, 2],
+    [192, 4],
+    [72, 1],
+    [32, 0],
+  ]) {
+    await panel.evaluate((el, h) => {
+      el.style.height = h + "px";
+    }, height);
+    await expect(list.locator(".city:visible")).toHaveCount(visible);
+    await expect(list.getByRole("button")).toHaveText(`+${18 - visible} more`);
+    expect(await list.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+  }
+});
+
 test("only the control fits, then neither fits and the list recovers", async ({ page }) => {
   await page.goto("/");
   const list = page.locator(".list");

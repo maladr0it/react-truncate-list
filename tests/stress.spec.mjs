@@ -91,6 +91,15 @@ test("debounced cells wait for the last resize and update independently", async 
   await expect(page.locator(".count")).toHaveCount(0);
   await page.clock.runFor(125);
   await checkTable(page, 8, 5, 1, 2);
+
+  // A responsive label changes size during a drag that returns to its starting width.
+  // The callback must still run a fresh fit after the final debounce interval.
+  await resize(320);
+  await page.addStyleTag({ content: ".chip { width: 36px !important }" });
+  await resize(130);
+  await expect(page.locator(".count")).toHaveCount(8);
+  await page.clock.runFor(125);
+  await checkTable(page, 8, 5, 1, 5);
 });
 
 test("the stress page finishes a resize sweep and settles", async ({ page }) => {

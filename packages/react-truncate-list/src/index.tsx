@@ -16,7 +16,7 @@ export type TruncatedRowsProps = {
   onResize?: (event: { truncate: () => void }) => void;
 };
 
-type Measure = (source?: "resize" | "count") => void;
+type Measure = (source: "truncate" | "resize" | "count") => void;
 
 // Flexbox determines the rows. Only reveal more items when the scan reaches
 // the hidden suffix, so resizing a long list usually lays out a short prefix.
@@ -95,7 +95,7 @@ export function TruncatedRows({
   }, []);
   const [hidden, setHidden] = useState(0);
   const refresh = useRef<Measure>(undefined);
-  const truncate = useCallback(() => refresh.current?.(), []);
+  const truncate = useCallback(() => refresh.current?.("truncate"), []);
 
   useLayoutEffect(() => {
     const box = ref.current!;
@@ -110,6 +110,9 @@ export function TruncatedRows({
       const maxHeight = css.maxHeight.endsWith("px") ? parseFloat(css.maxHeight) : Infinity;
       const bounds = box.getBoundingClientRect();
       const resized = bounds.width !== width || maxHeight !== heightLimit;
+      // Track observed sizes even while a caller is delaying the next fit.
+      width = bounds.width;
+      heightLimit = maxHeight;
       if (source === "resize" && resized && onResize) {
         onResize({ truncate });
         return;
@@ -117,18 +120,17 @@ export function TruncatedRows({
       const size = control.getBoundingClientRect();
       const last = previous;
       previous = size;
-      if (last && !resized) {
+      // An explicit truncate() must pick up item changes at the same size.
+      if (source !== "truncate" && last && !resized) {
         if (!size.width || (size.width === last.width && size.height === last.height)) return;
         // A shorter label at the next count must not oscillate between two cutoffs.
         if (source === "count" && size.width <= last.width && size.height <= last.height) return;
       }
-      width = bounds.width;
-      heightLimit = maxHeight;
       setHidden(fit(bounds, size, maxHeight, css.direction === "rtl"));
     };
 
     refresh.current = measure;
-    measure();
+    truncate();
     // Changing the visible prefix can resize the observed box. Write outside
     // ResizeObserver delivery to avoid a feedback loop in wrapping table cells.
     let frame = 0;

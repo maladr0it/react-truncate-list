@@ -1,6 +1,6 @@
 # react-truncate-list
 
-`TruncatedRows` shows the longest prefix of wrapping React items that fits with an application-supplied overflow indicator. The API below is on `main`. The published 1.x package uses `TruncatedList`.
+`TruncatedRows` shows as many wrapping React items as fit with an application-supplied overflow indicator. This page covers the 2.x API. For [1.x](https://github.com/maladr0it/react-truncate-list/tree/1.0.5) projects, start with [Migrating from TruncatedList](#migrating-from-truncatedlist).
 
 ## Run and verify
 
@@ -76,7 +76,7 @@ return (
 
 ### Schedule resize work
 
-By default the list handles resizes on the next animation frame. Pass `onResize` to choose when to remeasure after the available width or CSS height limit changes. Call the supplied `truncate()` to apply the latest size. Initial layout and changes to children or layout props still measure immediately.
+By default the list handles resizes on the next animation frame. Pass `onResize` to choose when to remeasure after the available width or CSS height limit changes. Call the supplied `truncate()` to measure the current items, even if the container has returned to its previous size. Initial layout and changes to children or layout props still measure immediately.
 
 For a table, keep one timer per list so resizing one cell cannot cancel another cell's update.
 
@@ -107,9 +107,57 @@ return (
 
 ### Migrating from TruncatedList
 
-Use the named `TruncatedRows` export and `TruncatedRowsProps` type. Keep your count renderer and the CSS import. Replace height calculations with `maxRows` or keep a CSS `max-height`. Pass spacing via `gap`. Remove selectors targeting automatic li wrappers and the old `.react-truncate-list` class. Only the control has a library-supplied wrapper.
+Rename the 1.x component to `TruncatedRows` and its props type to `TruncatedRowsProps`. If upgrading from 0.x, switch from the default import to the named export. Keep the stylesheet import and your required `renderTruncator={({ hiddenItemsCount }) => ...}` renderer.
 
-Use the expansion recipe in place of `alwaysShowTruncator`. Existing `onResize={({ truncate }) => ...}` handlers can keep their scheduling logic. Arbitrary layouts are no longer supported.
+**Choose a limit explicitly.** A 1.x list constrained only by its width needs `maxRows={1}`. Without a limit, every item renders. Set `gap={0}` if your items already supply their own spacing.
+
+| Existing use | Migration |
+| --- | --- |
+| One or more rows of tags | Pass `maxRows` and `gap`. Remove flex, margin and height calculations from the root. Move padding and borders to a parent. |
+| Fixed height or responsive breakpoints | Change `height` to `max-height` or retain your existing pixel or rem cap. If the panel must reserve space, give its parent a height. |
+| Text, fragments, automatic li wrappers | Use the adapter below. Count one DOM element per logical item. Replace `.react-truncate-list`, `[hidden]` and alternating-child selectors with your own classes. |
+| Expandable avatars or chips | Replace `alwaysShowTruncator` with the [caller-owned toggle](#expand-and-collapse). Keep the collapse button outside the list of data items until expanded. |
+| Always-visible action | Place the action beside the list in a flex parent. Give the list `flex: 1` and `min-width: 0`. Handle an empty list in the caller. |
+| Popover, tooltip or overflow menu | Use `items.slice(-hiddenItemsCount)` in the renderer for the hidden suffix. Group a separator and its label in one item. Keep pinned or stretching controls outside the measured items. |
+| Hide overflow silently | Pass `renderTruncator={() => null}`. |
+| Debounced table cells | Keep the [1.x callback shape](#schedule-resize-work). Only external width and CSS height-limit changes go through the callback. Initial measurement and fitting the control stay automatic. |
+| Server rendering | All items render before hydration. For a scrollable first paint, set a CSS height limit and `overflow: auto` on an outer container. |
+
+For an action that must follow the last visible item, append it as one extra child and also include it in the overflow renderer. Subtract one from `hiddenItemsCount` because the hidden suffix includes the action. Use separate IDs for the two instances. For simple expansion, use the toggle recipe instead.
+
+If an app relied on automatic wrappers, adapt its shared component once. This example preserves the one-line, zero-gap list pattern and allows callers to override the limits.
+
+```tsx
+import { Children } from "react";
+import { TruncatedRows, type TruncatedRowsProps } from "react-truncate-list";
+import "react-truncate-list/dist/styles.css";
+
+function TagList({ children, ...props }: TruncatedRowsProps) {
+  return (
+    <TruncatedRows maxRows={1} gap={0} {...props} as="ul">
+      {Children.map(children, (item) => item == null ? null : <li>{item}</li>)}
+    </TruncatedRows>
+  );
+}
+```
+
+For a **vertical dashboard**, make each card a full-width row. Use `maxRows` for a fixed number of slots, including the overflow control. For a resizable panel with a definite height, use a CSS size container so the limit follows its height. In browsers without container units, pass the measured height in pixels via `style={{ maxHeight: panelHeight }}`.
+
+```css
+.panel { container-type: size; height: 16rem; }
+.cards { height: 100%; max-height: 100cqh; }
+.cards > .card { box-sizing: border-box; width: 100%; }
+```
+
+```tsx
+<div className="panel">
+  <TruncatedRows className="cards" renderTruncator={() => <a href="/jobs">See all</a>}>
+    {jobs.map((job) => <article className="card" key={job.id}>{job.title}</article>)}
+  </TruncatedRows>
+</div>
+```
+
+Layouts that reorder items, shrink earlier siblings to fit later ones, or fill multiple columns need a layout change. Keep those screens on 1.x until they can use stable, start-aligned rows. Verify at the narrowest width, at each breakpoint and with all items visible. Include the case where only the indicator fits.
 
 ## Release policy
 
