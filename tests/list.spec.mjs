@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TruncatedRows } from "react-truncate-list";
+import { waitForResize } from "./resize.mjs";
 
 test("TruncatedRows requires a renderer even before measuring overflow", () => {
   expect(() => renderToStaticMarkup(createElement(TruncatedRows))).toThrow(/renderTruncator/);
@@ -83,7 +84,7 @@ test("full-width items follow the height of a dashboard panel", async ({ page })
   });
   await page.getByLabel("Max rows").clear();
   const list = page.locator(".list");
-  const panel = page.locator(".preview");
+  const panel = page.locator(".preview").filter({ has: list });
   for (const [height, visible] of [
     [112, 2],
     [192, 4],
@@ -167,6 +168,34 @@ test("caller-controlled expansion preserves focus and the original chips", async
   await expect(control).toBeFocused();
   await expect(last).toBeHidden();
   expect(await chip.evaluate((el) => el.isConnected)).toBe(true);
+});
+
+test("the width slider updates the toggle immediately and debounces the second list", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+  await page.goto("/");
+  await page.addStyleTag({ content: ".city, .list button, .more { width: 100px }" });
+  await page.getByLabel("Items").fill("12");
+  const toggle = page.locator(".list button");
+  const delayed = page.locator(".debounced .more");
+  await expect(toggle).toHaveText("+7 more");
+  await expect(delayed).toHaveText("+7 more");
+  await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
+
+  const resize = async (width) => {
+    await page.getByRole("slider").fill(width);
+    await waitForResize(page.locator(".debounced"));
+    await page.clock.runFor(180);
+  };
+  await resize("216");
+  await expect(toggle).toHaveText("+9 more");
+  await resize("110");
+  await expect(toggle).toHaveText("+11 more");
+  await expect(delayed).toHaveText("+7 more");
+  await page.clock.runFor(180);
+  await expect(delayed).toHaveText("+11 more");
+  await toggle.click();
+  await expect(toggle).toHaveText("Show less");
+  await expect(delayed).toHaveText("+11 more");
 });
 
 test("revealing batches keeps row positions relative to a vertically centered list", async ({ page }) => {

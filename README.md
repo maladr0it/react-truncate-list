@@ -16,7 +16,7 @@ Use Node.js 24 in the repository root. Run `npm ci` on a fresh checkout.
 
 Use the origin Vite prints. Development loads the library source directly. Playwright uses the built package, installs headless Chromium on the first `npm test` and serves the build on port 4179.
 
-- `/` has numeric inputs for width, item count, row limit and height limit. Clear either limit to disable it. The example owns expansion and keyboard focus.
+- `/` shows two lists with the same inputs. Drag **Resize both lists** to compare immediate updates with a 300 ms debounce. Use **+N more** and **Show less** in the first list to test expansion and keyboard focus. Clear either limit to disable it.
 - `/stress` renders 30 table cells with 100 chips each. Open `/stress?lists=2&items=1000` for long lists or `/stress?lists=100&items=20` for many observers. The page accepts 1–100 lists and 1–1000 items per list.
 - Change **Table width** for a repeatable case. **Run resize test** sweeps from 816px to 96px and back over 121 frames, then stops. The lists stay mounted. The table alternates left-to-right divs and right-to-left lists, using row limits, CSS height limits and both together.
 - Set **Debounce (ms)** and select **Load** to exercise `onResize` with a separate timer per cell. Try `/stress?lists=8&items=5&debounce=200`. Zero uses the default scheduling.

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitForResize } from "./resize.mjs";
 
 // ResizeObserver errors arrive on window, even when Playwright sees no pageerror.
 test.beforeEach(async ({ page }) => {
@@ -72,17 +73,7 @@ test("debounced cells wait for the last resize and update independently", async 
   const width = page.getByLabel("Table width");
   const resize = async (value) => {
     await width.fill(String(value));
-    // Wait for native ResizeObserver delivery before advancing the frame clock.
-    await page.locator("table").evaluate(
-      (table) =>
-        new Promise((resolve) => {
-          const observer = new globalThis.ResizeObserver(() => {
-            observer.disconnect();
-            resolve();
-          });
-          observer.observe(table);
-        }),
-    );
+    await waitForResize(page.locator("table"));
     await page.clock.runFor(125);
   };
   await resize(320);

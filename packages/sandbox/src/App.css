@@ -20,6 +20,11 @@ h1 {
   font-size: 20px;
 }
 
+h2 {
+  font-size: 16px;
+  margin: 24px 0 0;
+}
+
 a {
   color: #175aba;
 }
@@ -51,6 +56,12 @@ input[type="number"] {
   width: 88px;
 }
 
+input[type="range"] {
+  accent-color: #175aba;
+  margin: 0;
+  padding: 8px 0;
+}
+
 button {
   cursor: pointer;
   border-color: transparent;
@@ -69,11 +80,12 @@ button:hover {
 .preview {
   outline: 1px dashed #95a9bd;
   outline-offset: 6px;
-  margin: 32px 7px;
+  margin: 16px 7px 32px;
   max-width: calc(100% - 14px);
 }
 
 .city,
+.more,
 .list button,
 .chip,
 .count {

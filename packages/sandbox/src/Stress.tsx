@@ -1,5 +1,6 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { TruncatedRows, type TruncatedRowsProps } from "react-truncate-list";
+import { useDebouncedResize } from "./useDebouncedResize";
 
 const params = new URLSearchParams(location.search);
 
@@ -12,19 +13,9 @@ const lists = size("lists", 30, 100);
 const items = size("items", 100, 1000);
 const delay = size("debounce", 0, 5000);
 
-// Each table cell needs its own timer so other cells cannot cancel its resize.
 function DebouncedRows(props: TruncatedRowsProps) {
-  const timer = useRef<number>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  return (
-    <TruncatedRows
-      {...props}
-      onResize={({ truncate }) => {
-        window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(truncate, delay);
-      }}
-    />
-  );
+  const onResize = useDebouncedResize(delay);
+  return <TruncatedRows {...props} onResize={onResize} />;
 }
 
 const Rows = delay ? DebouncedRows : TruncatedRows;
