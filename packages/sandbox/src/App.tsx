@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
-import { TruncatedList } from "react-truncate-list";
+import { TruncatedRows, type TruncatorProps } from "react-truncate-list";
 import "react-truncate-list/dist/styles.css";
-import { useDebouncedCallback } from "use-debounce";
 import "./App.css";
 
 const cities = [
@@ -26,11 +25,19 @@ const cities = [
 ];
 
 const examples = {
-  Default: "Only the items that fit are shown. The last tag counts the hidden cities.",
-  Expandable: "Select the last tag to show all cities, then collapse the list again.",
-  "Right to left": "The list starts on the right and the count follows the last visible city.",
-  Debounced: "The list waits until you stop resizing before updating the count.",
+  Default: "Select +N to show every city. Select Show less to restore the row limit.",
+  "Custom button": "The list measures your button and supplies the count, expanded state and toggle.",
+  "Right to left": "Rows start on the right. The count follows the last visible city.",
+  "List markup": "The container is a <ul>. Each city is a <li> supplied by the caller.",
 };
+
+function cityButton({ hiddenItemsCount, expanded, toggle }: TruncatorProps) {
+  return (
+    <button type="button" className="custom" aria-expanded={expanded} onClick={toggle}>
+      {expanded ? "Show fewer" : `${hiddenItemsCount} more`} <span aria-hidden="true">{expanded ? "↑" : "↓"}</span>
+    </button>
+  );
+}
 
 type Example = keyof typeof examples;
 
@@ -41,31 +48,26 @@ export const App = () => {
   const [width, setWidth] = useState(initial.width);
   const [rows, setRows] = useState(initial.rows);
   const [count, setCount] = useState(initial.count);
-  const [expanded, setExpanded] = useState(false);
-  const [delay, setDelay] = useState(1000);
+  const [resetId, setResetId] = useState(0);
+  const semantic = example === "List markup";
+  const Tag = semantic ? "li" : "span";
 
-  // Raising max-height may not resize a truncated list. Refresh the children
-  // when the limit changes, but keep them stable for debounced width changes.
-  const { items, maxHeight } = useMemo(
-    () => ({
-      maxHeight: `calc(${rows} * var(--tag-height) + ${rows - 1} * var(--gap))`,
-      items: Array.from({ length: count }, (_, i) => (
-        <span key={i} className="city">
+  const items = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => (
+        <Tag key={i} className="city">
           {cities[i % cities.length]}
-        </span>
+        </Tag>
       )),
-    }),
-    [count, rows],
+    [count, Tag],
   );
-  const handleResize = useDebouncedCallback(({ truncate }: { truncate: () => void }) => truncate(), delay);
 
   const reset = () => {
+    setResetId((id) => id + 1);
     setExample("Default");
-    setExpanded(false);
     setWidth(initial.width);
     setRows(initial.rows);
     setCount(initial.count);
-    setDelay(1000);
   };
 
   return (
@@ -88,14 +90,7 @@ export const App = () => {
       <section aria-label="List playground">
         <div className="examples" role="group" aria-label="Example">
           {(Object.keys(examples) as Example[]).map((name) => (
-            <button
-              key={name}
-              aria-pressed={example === name}
-              onClick={() => {
-                setExample(name);
-                setExpanded(false);
-              }}
-            >
+            <button key={name} aria-pressed={example === name} onClick={() => setExample(name)}>
               {name}
             </button>
           ))}
@@ -103,26 +98,16 @@ export const App = () => {
 
         <div className="stage" dir={example === "Right to left" ? "rtl" : "ltr"}>
           <div className="frame" style={{ width: width + "%" }}>
-            <TruncatedList
-              key={example}
+            <TruncatedRows
+              key={`${example}-${resetId}`}
               className="list"
-              style={{ maxHeight: expanded ? undefined : maxHeight }}
-              alwaysShowTruncator={expanded}
-              onResize={example === "Debounced" ? handleResize : undefined}
-              renderTruncator={({ hiddenItemsCount }) =>
-                example === "Expandable" ? (
-                  <button className="more" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
-                    {hiddenItemsCount ? hiddenItemsCount + " more" : "Show less"}
-                  </button>
-                ) : (
-                  <span className="more" dir="ltr">
-                    +{hiddenItemsCount}
-                  </span>
-                )
-              }
+              rows={rows}
+              gap={8}
+              as={semantic ? "ul" : "div"}
+              renderTruncator={example === "Custom button" ? cityButton : undefined}
             >
               {items}
-            </TruncatedList>
+            </TruncatedRows>
             {count === 0 && <span>No cities</span>}
           </div>
         </div>
@@ -147,15 +132,6 @@ export const App = () => {
             Items <span aria-hidden="true">{count}</span>
             <input type="range" min="0" max="120" value={count} onChange={(e) => setCount(+e.target.value)} />
           </label>
-          {example === "Debounced" && (
-            <label>
-              Delay
-              <select value={delay} onChange={(e) => setDelay(+e.target.value)}>
-                <option value="100">100 ms</option>
-                <option value="1000">1000 ms</option>
-              </select>
-            </label>
-          )}
         </div>
       </section>
       <p>{examples[example]}</p>

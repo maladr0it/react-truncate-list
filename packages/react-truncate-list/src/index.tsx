@@ -1,169 +1,137 @@
-import React, { useRef, useLayoutEffect, useCallback } from "react";
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-type RenderTruncatorFn = (state: { hiddenItemsCount: number }) => React.ReactNode;
+export type TruncatorProps = {
+  hiddenItemsCount: number;
+  expanded: boolean;
+  toggle: () => void;
+};
 
-type OnResizeFn = (bag: { truncate: () => void }) => void;
-
-export type TruncatedListProps = {
-  renderTruncator: RenderTruncatorFn;
-  alwaysShowTruncator?: boolean;
-  onResize?: OnResizeFn;
+export type TruncatedRowsProps = {
+  children?: React.ReactNode;
+  rows?: number;
+  gap?: number;
+  as?: "div" | "ul";
   className?: string;
   style?: React.CSSProperties;
-  children?: React.ReactNode;
-
+  renderTruncator?: (props: TruncatorProps) => React.ReactNode;
 };
 
-const rectContainsRect = (parent: DOMRect, child: DOMRect) => {
+function defaultTruncator({ hiddenItemsCount, expanded, toggle }: TruncatorProps) {
   return (
-    child.top >= parent.top && child.bottom <= parent.bottom && child.left >= parent.left && child.right <= parent.right
+    <button
+      type="button"
+      dir="ltr"
+      aria-expanded={expanded}
+      aria-label={expanded ? "Show less" : `Show ${hiddenItemsCount} more`}
+      onClick={toggle}
+    >
+      {expanded ? "Show less" : `+${hiddenItemsCount}`}
+    </button>
   );
-};
+}
 
-export const TruncatedList = ({
-  renderTruncator,
-  alwaysShowTruncator,
-  onResize,
+// Flexbox determines the rows. Only reveal more chips when the scan reaches
+// the hidden suffix. A short list usually needs one batch.
+function prepareRows(box: HTMLElement, rows: number, gap: number, expanded: boolean) {
+  const items = Array.from(box.children);
+  const control = items.pop()!;
+  let shown = expanded ? items.length : Math.min(16, items.length);
+  items.forEach((item, i) => item.toggleAttribute("data-row-overflow", i >= shown));
+
+  function show(count: number) {
+    while (shown < count) items[shown++].removeAttribute("data-row-overflow");
+    while (shown > count) items[--shown].setAttribute("data-row-overflow", "");
+  }
+
+  return (bounds: DOMRect, controlWidth: number) => {
+    const rtl = getComputedStyle(box).direction === "rtl";
+    let row = 0,
+      top = -Infinity,
+      keep = 0,
+      batch = 8;
+    for (let i = 0; i < items.length; i++) {
+      if (i === shown) {
+        show(Math.min(items.length, i + batch));
+        batch *= 2;
+        // Revealing a batch can move the whole list in a centered parent.
+        bounds = box.getBoundingClientRect();
+      }
+      const r = items[i].getBoundingClientRect();
+      const y = r.top - bounds.top;
+      if (y !== top) {
+        top = y;
+        row++;
+      }
+      if (row > rows || r.left < bounds.left || r.right > bounds.right) {
+        if (!expanded) show(keep);
+        control.toggleAttribute("data-row-overflow", !expanded && controlWidth > bounds.width);
+        return items.length - keep;
+      }
+      const space = rtl ? r.left - bounds.left : bounds.right - r.right;
+      if (row < rows || !controlWidth || space >= gap + controlWidth) keep = i + 1;
+    }
+    control.removeAttribute("data-row-overflow");
+    return 0;
+  };
+}
+
+export function TruncatedRows({
+  children,
+  rows = 1,
+  gap = 8,
+  as: Root = "div",
   className,
   style,
-  children,
-}: TruncatedListProps) => {
-  const containerRef = useRef<HTMLUListElement>(null);
+  renderTruncator = defaultTruncator,
+}: TruncatedRowsProps) {
+  const ref = useRef<HTMLElement | null>(null);
+  const attach = useCallback((node: HTMLElement | null) => {
+    ref.current = node;
+  }, []);
+  const [hidden, setHidden] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const toggle = useCallback(() => setExpanded((value) => !value), []);
+  const refresh = useRef<() => void>(undefined);
 
-  const truncate = useCallback(() => {
-    if (!containerRef.current) {
-      return;
-    }
-    const childNodes = Array.from(containerRef.current.children) as HTMLElement[];
-
-    //
-    // Put the list in its initial state.
-    //
-    // Change from a scrollable container to overflow: hidden during hydration
-    containerRef.current.style.overflow = "hidden";
-    // Show all items, hide all truncators.
-    for (let i = 0; i < childNodes.length; ++i) {
-      childNodes[i].hidden = i % 2 === 0;
-    }
-
-    // If there are no items (the last truncator is always included).
-    if (childNodes.length === 1) {
-      return;
-    }
-
-    //
-    // Test if truncation is necessary.
-    //
-    if (alwaysShowTruncator) {
-      // if the last truncator fits, exit
-      const truncatorEl = childNodes[childNodes.length - 1];
-      truncatorEl.hidden = false;
-      if (rectContainsRect(containerRef.current.getBoundingClientRect(), truncatorEl.getBoundingClientRect())) {
-        return;
-      }
-      truncatorEl.hidden = true;
-    } else {
-      // if the last item fits, exit
-      const itemEl = childNodes[childNodes.length - 2];
-      if (rectContainsRect(containerRef.current.getBoundingClientRect(), itemEl.getBoundingClientRect())) {
-        return;
-      }
-    }
-
-    //
-    // Truncation is necessary - binary search to find the last truncator that can fit.
-    //
-    const numTruncators = Math.floor((childNodes.length - 1) / 2);
-    let left = 0;
-    let right = numTruncators - 1;
-    let truncatorIndex: number | null = null;
-
-    while (left <= right) {
-      const middle = Math.floor((left + right) / 2);
-
-      // show all items before the truncator
-      for (let i = 0; i < middle; i += 1) {
-        childNodes[i * 2 + 1].hidden = false;
-      }
-      // hide all items after the truncator
-      for (let i = middle; i < numTruncators; i += 1) {
-        childNodes[i * 2 + 1].hidden = true;
-      }
-
-      const truncatorEl = childNodes[middle * 2];
-      truncatorEl.hidden = false;
-
-      // check if this truncator fits
-      if (rectContainsRect(containerRef.current.getBoundingClientRect(), truncatorEl.getBoundingClientRect())) {
-        truncatorIndex = middle;
-        left = middle + 1;
-      } else {
-        right = middle - 1;
-      }
-
-      truncatorEl.hidden = true;
-    }
-
-    // If we didn't find a truncator that fits, everything will be hidden at this point and we can exit early
-    if (truncatorIndex === null) {
-      return;
-    }
-
-    //
-    // Now we have found the last truncator that fits, show it.
-    //
-    // show all items before the truncator
-    for (let i = 0; i < truncatorIndex; i += 1) {
-      childNodes[i * 2 + 1].hidden = false;
-    }
-    // hide all items after truncator
-    for (let i = truncatorIndex; i < numTruncators; i += 1) {
-      childNodes[i * 2 + 1].hidden = true;
-    }
-    const truncatorEl = childNodes[truncatorIndex * 2];
-    truncatorEl.hidden = false;
-  }, [alwaysShowTruncator]);
-
-  // Set up a resize observer
   useLayoutEffect(() => {
-    const resizeObserver = new ResizeObserver(() => {
-      if (onResize) {
-        onResize({ truncate });
-      } else {
-        truncate();
-      }
-    });
-
-    const containerEl = containerRef.current;
-
-    if (!containerEl) {
-      throw new Error("assert: container is mounted");
+    const box = ref.current!;
+    const control = box.lastElementChild!;
+    const fit = prepareRows(box, rows, gap, expanded);
+    let width = -1,
+      controlWidth = 0;
+    function measure(countChanged = false) {
+      const bounds = box.getBoundingClientRect();
+      const needed = control.getBoundingClientRect().width;
+      const delta = needed - controlWidth;
+      controlWidth = needed;
+      // A shorter label at the next count must not oscillate between two
+      // cutoffs. Independent resizes of the control can grow or shrink it.
+      if (bounds.width === width && (!needed || !delta || (countChanged && delta < 0))) return;
+      width = bounds.width;
+      const count = fit(bounds, controlWidth);
+      setHidden(count);
+      if (!count) setExpanded(false);
     }
+    refresh.current = () => measure(true);
+    measure();
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(box);
+    observer.observe(control);
+    return () => observer.disconnect();
+  }, [Root, rows, gap, children, expanded, className, style, renderTruncator]);
 
-    resizeObserver.observe(containerEl);
+  // The first overflow mounts the real control. Account for its width before paint.
+  useLayoutEffect(() => {
+    refresh.current?.();
+  }, [hidden]);
 
-    truncate();
-
-    return () => {
-      resizeObserver.unobserve(containerEl);
-    };
-    // trigger if children change also
-  }, [truncate, onResize, children]);
-
-  const childArray = React.Children.toArray(children);
-
-  const items = childArray.map((item, i) => (
-    <React.Fragment key={i}>
-      <li hidden>{renderTruncator({ hiddenItemsCount: childArray.length - i })}</li>
-      <li>{item}</li>
-    </React.Fragment>
-  ));
-
+  const Control = Root === "ul" ? "li" : "div";
   return (
-    <ul ref={containerRef} className={`react-truncate-list ${className ?? ""}`} style={style}>
-      {items}
-
-      <li hidden>{renderTruncator({ hiddenItemsCount: 0 })}</li>
-    </ul>
+    <Root ref={attach} className={`truncated-rows ${className ?? ""}`} style={{ ...style, gap }}>
+      {children}
+      <Control className="truncated-rows__control">
+        {hidden > 0 && renderTruncator({ hiddenItemsCount: expanded ? 0 : hidden, expanded, toggle })}
+      </Control>
+    </Root>
   );
-};
+}

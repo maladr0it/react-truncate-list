@@ -55,8 +55,7 @@ strong {
 }
 
 a,
-button,
-select {
+button {
   color: #48596f;
   font:
     500 14px system-ui,
@@ -124,36 +123,34 @@ section {
   box-shadow: 0 4px 16px #14305312;
 }
 
-.list {
-  --tag-height: 32px;
-  --gap: 8px;
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  gap: var(--gap);
-}
-
 .city,
-.more {
-  display: block;
-  height: var(--tag-height);
+.list button {
+  height: 32px;
   padding: 0 12px;
   border-radius: 16px;
   background: #edf1f6;
   white-space: nowrap;
   font-size: 14px;
-  line-height: var(--tag-height);
+  line-height: 32px;
 }
 
-.more {
+.list button {
   background: var(--accent);
   color: white;
   font-weight: 600;
 }
 
-button.more:hover {
+.list button:hover {
   background: #094c9e;
-  color: white;
+}
+
+.list button.custom {
+  background: #e7f1ff;
+  color: var(--accent);
+}
+
+.list button.custom:hover {
+  background: #d3e5ff;
 }
 
 .controls {
@@ -171,8 +168,7 @@ label span {
   color: var(--accent);
 }
 
-input,
-select {
+input {
   display: block;
   width: 100%;
   margin: 12px 0 0;
