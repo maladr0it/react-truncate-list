@@ -40,11 +40,11 @@ test("resizing table cells respects both directions and both limits without obse
   await expect(page.locator("td[dir=rtl] > ul > li.chip")).toHaveCount(24);
   await expect(page.locator("td[dir=ltr] > div > span.chip")).toHaveCount(24);
   const input = page.getByLabel("Table width");
-  // Expected visible prefixes for chips of width 48, 64, 80 and a 56px control.
+  // Chips cycle through widths of 48, 64 and 80px with 8px gaps and a 56px control.
   for (const [width, oneRow, twoRows] of [
     [350, 4, 6],
     [130, 1, 2],
-    [320, 4, 6],
+    [320, 3, 6],
     [65, 0, 1],
     [510, 6, 6],
     [150, 1, 3],
@@ -60,7 +60,7 @@ test("a long list reveals multiple batches after widening", async ({ page }) => 
   await page.getByLabel("Table width").fill("130");
   await checkTable(page, 2, 1000, 1, 1);
   await page.getByLabel("Table width").fill("2000");
-  await checkTable(page, 2, 1000, 28, 28);
+  await checkTable(page, 2, 1000, 27, 27);
 });
 
 test("the stress page finishes a resize sweep and settles", async ({ page }) => {
@@ -72,5 +72,5 @@ test("the stress page finishes a resize sweep and settles", async ({ page }) => 
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
   await expect(run).toBeVisible({ timeout: 20000 });
   await expect(page.getByLabel("Table width")).toHaveValue("816");
-  await checkTable(page, 30, 100, 11, 23);
+  await checkTable(page, 30, 100, 10, 21);
 });

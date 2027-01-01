@@ -25,8 +25,7 @@ const Cases = memo(function Cases() {
               <TruncatedRows
                 as={rtl ? "ul" : "div"}
                 maxRows={maxRows}
-                style={{ maxHeight: i % 8 >= 4 ? 52 : undefined }}
-                gap={4}
+                style={{ maxHeight: i % 8 >= 4 ? 72 : undefined }}
                 renderTruncator={({ hiddenItemsCount }) => (
                   <span className="count" dir="ltr">
                     +{hiddenItemsCount}
@@ -75,9 +74,6 @@ export function Stress() {
           <input type="number" name="items" min="1" max="1000" defaultValue={items} required />
         </label>
         <button>Load</button>
-        <output>{lists * items} items</output>
-      </form>
-      <div className="inputs">
         <label>
           Table width (px)
           <input type="number" min="1" value={width} disabled={running} onChange={(e) => setWidth(+e.target.value)} />
@@ -85,9 +81,11 @@ export function Stress() {
         <button type="button" onClick={() => setRunning(!running)}>
           {running ? "Stop" : "Run resize test"}
         </button>
-      </div>
+        <output>{lists * items} items</output>
+        <a href="/stress">Reset</a>
+      </form>
       <div style={{ overflowX: "auto" }}>
-        <table style={{ width }}>
+        <table className="preview" style={{ width }}>
           <Cases />
         </table>
       </div>
