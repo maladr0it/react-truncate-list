@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { mixedCases } from "../packages/sandbox/src/stressCases.ts";
 import { waitForResize } from "./resize.mjs";
 
 // ResizeObserver errors arrive on window, even when Playwright sees no pageerror.
@@ -36,8 +37,95 @@ async function checkTable(page, lists, items, oneRow, twoRows) {
   expect(await page.evaluate(() => globalThis.errors)).toEqual([]);
 }
 
+// Ask the browser to wrap each possible prefix with its own label. The reference
+// list has no truncation logic, no hidden chips and no clipped height.
+async function checkMixedTable(page, items) {
+  const boxes = page.locator("td > .truncated-rows");
+  const cases = mixedCases.map(({ label, ...layout }) => ({
+    ...layout,
+    labels: Array.from({ length: items + 1 }, (_, n) => label(n)),
+  }));
+  const expected = await boxes.evaluateAll((lists, cases) => lists.map((list, i) => {
+    const { maxRows, maxHeight, labelHeight, labels } = cases[Math.floor(i / 2) % cases.length];
+    const probe = list.cloneNode(false);
+    Object.assign(probe.style, {
+      position: "fixed", top: "0", left: "-5000px", visibility: "hidden",
+      width: list.getBoundingClientRect().width + "px", maxHeight: "none",
+    });
+    list.after(probe);
+    const chips = list.querySelectorAll(".chip");
+    const control = list.lastElementChild.cloneNode(false);
+    control.removeAttribute("data-row-overflow");
+    const label = control.appendChild(list.ownerDocument.createElement("span"));
+    label.className = "count";
+    label.dir = "ltr";
+    label.style.height = labelHeight + "px";
+
+    function fits() {
+      const box = probe.getBoundingClientRect();
+      const rects = Array.from(probe.children, (el) => el.getBoundingClientRect());
+      return box.height <= (maxHeight ?? Infinity)
+        && new Set(rects.map((r) => r.top)).size <= (maxRows ?? Infinity)
+        && rects.every((r) => r.left >= box.left && r.right <= box.right);
+    }
+
+    let plain = 0, best = -1;
+    for (let n = 0; fits(); n++) {
+      plain = n;
+      if (n === chips.length) break;
+      label.textContent = labels[chips.length - n];
+      probe.append(control);
+      if (fits()) best = n;
+      control.remove();
+      const chip = probe.appendChild(chips[n].cloneNode(true));
+      chip.removeAttribute("data-row-overflow");
+    }
+    probe.remove();
+    const overflow = plain < chips.length && best >= 0;
+    const shown = overflow ? best : plain;
+    return {
+      ids: Array.from(chips).slice(0, shown).map((el) => el.textContent),
+      label: overflow ? labels[chips.length - shown] : "",
+      inside: true,
+    };
+  }), cases);
+
+  await expect.poll(() => boxes.evaluateAll((lists) => lists.map((list) => {
+    const box = list.getBoundingClientRect();
+    const visible = Array.from(list.querySelectorAll(".chip, .count")).filter((el) => el.getClientRects().length);
+    return {
+      ids: visible.filter((el) => el.matches(".chip")).map((el) => el.textContent),
+      label: visible.find((el) => el.matches(".count"))?.textContent ?? "",
+      inside: visible.every((el) => {
+        const r = el.getBoundingClientRect();
+        return r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom;
+      }),
+    };
+  }))).toEqual(expected);
+  expect(await page.evaluate(() => globalThis.errors)).toEqual([]);
+  return expected;
+}
+
+for (const items of [13, 103]) {
+  test(`mixed heights and large label changes match real flex layouts for ${items} items`, async ({ page }) => {
+    await page.goto(`/stress?lists=8&items=${items}`);
+    await expect(page.locator(".mixed .chip")).toHaveCount(items * 8);
+    const results = [];
+    for (const width of [480, 291, 210, 110, 68, 44, 185, 315, 816, 1500, 291]) {
+      await page.getByLabel("Table width").fill(String(width));
+      results.push(...await checkMixedTable(page, items));
+    }
+    expect(results.some(({ ids, label }) => !ids.length && label)).toBe(true);
+    if (items === 13) expect(results.some(({ ids }) => ids.length === items)).toBe(true);
+    expect(results.some(({ ids, label }) => ids.length < items && !label)).toBe(true);
+    expect(results.some(({ label }) => label.startsWith("Show all"))).toBe(true);
+    expect(results.some(({ label }) => /^Show \d+ more$/.test(label))).toBe(true);
+    expect(results.some(({ label }) => label.startsWith("+"))).toBe(true);
+  });
+}
+
 test("resizing table cells respects both directions and both limits without observer errors", async ({ page }) => {
-  await page.goto("/stress?lists=8&items=6");
+  await page.goto("/stress?layout=uniform&lists=8&items=6");
   await expect(page.locator("td[dir=rtl] > ul > li.chip")).toHaveCount(24);
   await expect(page.locator("td[dir=ltr] > div > span.chip")).toHaveCount(24);
   const input = page.getByLabel("Table width");
@@ -57,7 +145,7 @@ test("resizing table cells respects both directions and both limits without obse
 });
 
 test("a long list reveals multiple batches after widening", async ({ page }) => {
-  await page.goto("/stress?lists=2&items=1000");
+  await page.goto("/stress?layout=uniform&lists=2&items=1000");
   await page.getByLabel("Table width").fill("130");
   await checkTable(page, 2, 1000, 1, 1);
   await page.getByLabel("Table width").fill("2000");
@@ -66,7 +154,7 @@ test("a long list reveals multiple batches after widening", async ({ page }) => 
 
 test("debounced cells wait for the last resize and update independently", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
-  await page.goto("/stress?lists=8&items=5&debounce=200");
+  await page.goto("/stress?layout=uniform&lists=8&items=5&debounce=200");
   await checkTable(page, 8, 5, 5, 5);
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
 
@@ -102,5 +190,5 @@ test("the stress page finishes a resize sweep and settles", async ({ page }) => 
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
   await expect(run).toBeVisible({ timeout: 20000 });
   await expect(page.getByLabel("Table width")).toHaveValue("816");
-  await checkTable(page, 30, 100, 10, 21);
+  await checkMixedTable(page, 100);
 });

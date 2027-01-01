@@ -17,11 +17,12 @@ Use Node.js 24 in the repository root. Run `npm ci` on a fresh checkout.
 Use the origin Vite prints. Development loads the library source directly. Playwright uses the built package, installs headless Chromium on the first `npm test` and serves the build on port 4179.
 
 - `/` shows two lists with the same **Max width**, **Max height** and **Items** sliders. Drag **Max width** to compare immediate updates with a 300 ms debounce. Set **Max height** to the leftmost position for no height limit. Clear **Max rows** for no row limit. Use **+N more** and **Show less** in the first list to test expansion and keyboard focus.
-- `/stress` renders 30 table cells with 100 chips each. Open `/stress?lists=2&items=1000` for long lists or `/stress?lists=100&items=20` for many observers. The page accepts 1–100 lists and 1–1000 items per list.
+- `/stress` renders 30 table cells with 100 chips each. **Mixed heights and labels** pairs each layout with its right-to-left mirror. Chips range from 20px to 64px high. Try `/stress?lists=8&items=13` and `/stress?lists=8&items=103` to cross the label changes at 10 and 100 hidden items.
+- Choose **Uniform heights** for repeatable 32px rows and a fixed 56px control. Try `/stress?layout=uniform&lists=2&items=1000` for long lists or `/stress?lists=100&items=20` for many observers. The page accepts 1–100 lists and 1–1000 items per list.
 - Change **Table width** for a repeatable case. **Run resize test** sweeps from 816px to 96px and back over 121 frames, then stops. The lists stay mounted. The table alternates left-to-right divs and right-to-left lists, using row limits, CSS height limits and both together.
 - Set **Debounce (ms)** and select **Load** to exercise `onResize` with a separate timer per cell. Try `/stress?lists=8&items=5&debounce=200`. Zero uses the default scheduling.
 
-Edit the library in `packages/react-truncate-list/src/index.tsx` and `styles.css`. The pages live in `packages/sandbox/src/App.tsx` and `Stress.tsx`. Use `tests/list.spec.mjs` for the playground, `tests/stress.spec.mjs` for tables and `tests/rows.spec.mjs` for custom renderers and refs. Check visible items, the hidden count, control placement and browser errors after resizing.
+Edit the library in `packages/react-truncate-list/src/index.tsx` and `styles.css`. The pages live in `packages/sandbox/src/App.tsx` and `Stress.tsx`. Use `tests/list.spec.mjs` for the playground, `tests/stress.spec.mjs` for tables and `tests/rows.spec.mjs` for custom renderers and refs. The mixed stress tests ask Chromium to wrap each possible prefix with its real label, then compare the longest fit with the visible chips and control.
 
 ## Integrate in a React app
 
@@ -34,11 +35,7 @@ export function Cities({ names }: { names: string[] }) {
     <TruncatedRows
       maxRows={2}
       gap={8}
-      renderTruncator={({ hiddenItemsCount }) => (
-        <span style={{ fontFamily: "monospace", width: `${String(names.length).length + 1}ch` }}>
-          +{hiddenItemsCount}
-        </span>
-      )}
+      renderTruncator={({ hiddenItemsCount }) => <span>+{hiddenItemsCount}</span>}
     >
       {names.map((name) => <span key={name}>{name}</span>)}
     </TruncatedRows>
@@ -52,7 +49,8 @@ export function Cities({ names }: { names: string[] }) {
 - Set CSS `max-height` on the component via `className` or `style={{ maxHeight: 72 }}`. Use a length that computes to pixels, such as `px` or `rem`. The limit includes the control. A fixed `height` reserves space and does not set a truncation limit.
 - With both limits, the first one reached wins. Without either limit all items are shown.
 - `renderTruncator` is required. It receives `{ hiddenItemsCount }` and supplies a React node when items overflow. Keep it on one line.
-- For a predictable cutoff, reserve enough space for the widest label. The list scans forward using the current control's size. If `+10` is wider than `+9`, it can keep one extra item hidden after a resize. The example above reserves one character for the plus sign and one for each digit in the total.
+- Labels like `+9` and `+10 more` can size to their text. Each fit starts with the items alone, then measures the actual control for the resulting hidden count. The renderer may run for more than one count before paint. Keep it pure.
+- For the most items to fit, keep the control the same size or let it grow as the count increases. If a larger count produces a smaller control, the list can hide extra items. If the label still needs more room after eight checks, the list hides it and shows the items that fit on their own.
 - The control can be the only visible element. If the control itself is too large it is hidden. Render an empty state outside the list when there are no items.
 
 ### Expand and collapse
@@ -79,9 +77,20 @@ return (
 );
 ```
 
+### When the list measures
+
+| Trigger | What happens |
+| --- | --- |
+| Mount, new `children` or `renderTruncator`, changed `as`, `gap`, `maxRows`, `style` or `className` | The list fits before paint. |
+| Container width or detected CSS height limit changes | The list fits on the next frame, or passes control to `onResize`. |
+| `ref.current?.truncate()` | The list reads the current items and control immediately, bypassing any debounce. |
+| Only an item or control changes internally | Call `truncate()` after the new size takes effect. Only the container is observed. |
+
+Inline renderers work. A new function or children array triggers a fit, even when it gives the same output. For a large table, wrap the component that creates the list in `memo` and pass stable data to it. See `DebouncedCities` in the playground. Changing just `onResize` updates the handler without triggering a fit.
+
 ### Schedule resize work
 
-By default the list handles resizes on the next animation frame. Pass `onResize` to choose when to remeasure after the available width or CSS height limit changes. Call the supplied `truncate()` to measure the current items, even if the container has returned to its previous size. Initial layout and changes to children or layout props still measure immediately.
+Pass `onResize` to choose when to apply a container resize. Call the supplied `truncate()` to measure the latest items and renderer, even if the list was filtered or the container returned to its previous width during the delay.
 
 For a table, keep one timer per list so resizing one cell cannot cancel another cell's update.
 
@@ -103,9 +112,9 @@ return (
 );
 ```
 
-### Remeasure items
+### Remeasure items or a custom control
 
-Items can have different widths. Their sizes should stay stable between measurements. If an image loads, a font changes or an item resizes internally, call `ref.current?.truncate()` after layout changes. This works before the first resize and bypasses any `onResize` delay.
+Chips can differ in width and height. Their sizes and the control's size for a given count should stay stable between fits. If an image loads, a font changes, or a control resizes through its own state, call `truncate()`. A control that was too large to show also needs a fresh fit when it shrinks. For an internal React state change, call it in a layout effect after the change has committed.
 
 ```tsx
 import { useRef } from "react";
@@ -123,20 +132,39 @@ function Photos({ urls }: { urls: string[] }) {
 }
 ```
 
-Repeating `truncate()` with unchanged dimensions measures the same control. It won't try alternate labels.
-
 ### Layout contract
 
 - Import the CSS once. The component owns horizontal flex wrapping, alignment and `gap` (8px by default). Set available width, padding and borders on a parent. Use nonshrinking items with no outer margins. Direction is inherited.
 - Each logical item must render one measurable element with a stable key. Wrap bare text and multi-element fragments. The default root is a div. For a semantic list, use `as="ul"` and supply li children.
-- Requires React 16.8+ and `ResizeObserver` in the browser. Server rendering emits all items. Hidden items stay mounted with state and effects intact. Reserve the `data-row-overflow` attribute for the library.
-- Changes to children or layout props trigger measurement. A single observer watches the container and control. Individual items aren't observed.
+- Requires React 16.8+ and `ResizeObserver` in the browser. Server rendering emits all items. Hidden items stay mounted with state and effects intact. Use item IDs as keys so state follows each item when the order changes. Filtering an item out of `children` unmounts it. Reserve the `data-row-overflow` attribute for the library.
+- The list checks the computed CSS height limit on container and window resizes. If an ancestor changes that limit without a resize or a new list prop, call `truncate()`.
 
 ### Migrating from TruncatedList
 
 Rename the 1.x component to `TruncatedRows` and its props type to `TruncatedRowsProps`. If upgrading from 0.x, switch from the default import to the named export. Keep the stylesheet import and your required `renderTruncator={({ hiddenItemsCount }) => ...}` renderer.
 
-**Choose a limit explicitly.** A 1.x list constrained only by its width needs `maxRows={1}`. Without a limit, every item renders. Set `gap={0}` if your items already supply their own spacing.
+**Choose a limit explicitly.** A 1.x list constrained only by its width needs `maxRows={1}`. Without a limit, every item renders. Match your existing spacing with `gap` and remove outer item margins.
+
+For a one-line list that used the 1.x automatic wrappers, keep the list semantics and move the key onto the new `li`.
+
+```diff
+-import { TruncatedList } from "react-truncate-list";
++import { TruncatedRows } from "react-truncate-list";
+ import "react-truncate-list/dist/styles.css";
+
+-<TruncatedList className="tags" renderTruncator={renderMore} onResize={debounce}>
+-  {tags.map(tag => <Tag key={tag.id} tag={tag} />)}
+-</TruncatedList>
++<TruncatedRows as="ul" maxRows={1} gap={0} renderTruncator={renderMore} onResize={debounce}>
++  {tags.map(tag => <li key={tag.id}><Tag tag={tag} /></li>)}
++</TruncatedRows>
+```
+
+Drop the old `.tags` flex, overflow and spacing rules. Keep any visual styles you still need. For plain chips that already render a single element, omit `as="ul"` and pass those chips directly. The default root is a `div`.
+
+**Review control behavior.** 1.x created a control for every possible count, including zero. The new renderer runs only for overflow, may receive several positive counts while fitting, and should not perform side effects. Move analytics to the control's event handler. Labels can grow with the count without a reserved width.
+
+**Check narrow containers.** 1.x could count a clipped chip as visible when its control fit on the next row. `TruncatedRows` stops at the first chip that does not fit completely. If the first chip is wider than the container, the control can appear alone with the full count.
 
 | Existing use | Migration |
 | --- | --- |

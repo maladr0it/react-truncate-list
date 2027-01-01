@@ -123,18 +123,31 @@ test("only the control fits, then neither fits and the list recovers", async ({ 
   await expect(list.getByRole("button")).toBeVisible();
 });
 
-test("resizing just the custom control makes room for it and reclaims that room", async ({ page }) => {
+test("a second row cannot make a clipped first chip visible", async ({ page }) => {
   await page.goto("/");
+  await page.addStyleTag({ content: ".city { width: 70px } .list button { width: 58px; padding: 0; font-size: 9px }" });
+  await page.getByLabel("Items").fill("11");
+  await page.getByLabel("Width").fill("62");
+  const list = page.locator(".list");
+  await expect(list.getByRole("button")).toHaveText("+11 more");
+  await expect(list.locator(".city:visible")).toHaveCount(0);
+  await expect(list).toHaveCSS("height", "32px");
+});
+
+test("a container resize picks up new control dimensions", async ({ page }) => {
+  await page.goto("/");
+  await page.addStyleTag({ content: ".city { width: 100px } .list button { width: 110px }" });
   await page.getByLabel("Width").fill("440");
   await page.getByLabel("Max rows").fill("1");
-  await page.addStyleTag({ content: ".city { width: 100px } .list button { width: 110px }" });
   const list = page.locator(".list");
   const button = list.getByRole("button");
   await expect(button).toHaveText("+15 more");
   const wide = await page.addStyleTag({ content: ".list button { width: 180px }" });
+  await list.evaluate((el) => { el.parentElement.style.width = "441px"; });
   await expect(button).toHaveText("+16 more");
   await expect(list).toHaveCSS("height", "32px");
   await wide.evaluate((style) => style.remove());
+  await list.evaluate((el) => { el.parentElement.style.width = "440px"; });
   await expect(button).toHaveText("+15 more");
 });
 
