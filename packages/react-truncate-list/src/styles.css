@@ -9,6 +9,11 @@
   list-style: none;
 }
 
+.truncated-rows[data-rows-resizing] {
+  height: var(--truncated-rows-height);
+  overflow: hidden;
+}
+
 .truncated-rows > * {
   flex: none;
 }

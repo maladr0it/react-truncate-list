@@ -26,6 +26,8 @@ const focusable = "button, a[href], input:not([type=hidden]), select, textarea, 
 // Let flexbox lay out the items alone, then try the real control at the
 // first overflow. Only remove another item if that control doesn't fit.
 function truncateRows(box: HTMLElement, maxRows: number) {
+  box.removeAttribute("data-rows-resizing");
+  box.style.removeProperty("--truncated-rows-height");
   const items = Array.from(box.children);
   const control = items.pop() as HTMLElement;
   const previous = control.querySelector(":scope > :not([hidden])");
@@ -116,22 +118,29 @@ export const TruncatedRows = forwardRef<TruncatedRowsHandle, TruncatedRowsProps>
   useLayoutEffect(() => {
     const box = ref.current!;
     truncate();
-    let width = box.getBoundingClientRect().width;
-    let height = getComputedStyle(box).maxHeight;
+    let { width, height } = box.getBoundingClientRect();
+    let maxHeight = getComputedStyle(box).maxHeight;
     let frame = 0;
 
     function measure() {
-      const next = box.getBoundingClientRect().width;
+      const next = box.getBoundingClientRect();
       const cap = getComputedStyle(box).maxHeight;
-      if (width === next && height === cap) return;
-      width = next;
-      height = cap;
+      if (width === next.width && maxHeight === cap) {
+        height = next.height;
+        return;
+      }
+      width = next.width;
+      maxHeight = cap;
       // Fit before paint, but ignore the height change caused by the fit.
       observer.unobserve(box);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => observer.observe(box));
-      if (resize.current) resize.current({ truncate });
-      else truncate();
+      if (resize.current) {
+        // Without a fixed height, the old chips can wrap onto extra rows while we wait.
+        box.style.setProperty("--truncated-rows-height", `${height}px`);
+        box.setAttribute("data-rows-resizing", "");
+        resize.current({ truncate });
+      } else truncate();
     }
 
     const observer = new ResizeObserver(measure);

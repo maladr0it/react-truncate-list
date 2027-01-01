@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { stressCases } from "../packages/sandbox/src/stressCases.ts";
+import { waitForResize } from "./resize.mjs";
 
 // ResizeObserver errors arrive on window, even when Playwright sees no pageerror.
 test.beforeEach(async ({ page }) => {
@@ -133,6 +134,35 @@ test("manual sliders keep each example mounted and save the settings", async ({ 
   await expect(width).toHaveValue("480");
   await expect(slider("Debounce")).toHaveValue("200");
   await checkExamples(page, 13);
+});
+
+test("a pending debounce clips old rows and oversized chips until the new fit", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+  await page.setViewportSize({ width: 1200, height: 1600 });
+  await page.goto("/stress?items=13&debounce=2197&width=626");
+  const lists = page.locator(".preview > .truncated-rows");
+  await expect(lists).toHaveCount(6);
+  const heights = () => lists.evaluateAll((boxes) => boxes.map((box) => box.getBoundingClientRect().height));
+  const fitted = await heights();
+  await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
+
+  await page.getByLabel("Max width").fill("160");
+  await waitForResize(lists.first());
+  await page.clock.runFor(1000);
+  // The original chips are still laid out. Hit-test outside each box to check
+  // what a user actually sees, including the 480px chip in the 160px list.
+  expect(await heights()).toEqual(fitted);
+  expect(await lists.nth(2).evaluate((box) => box.firstElementChild.getBoundingClientRect().width)).toBe(480);
+  const leaks = await lists.evaluateAll((boxes) => boxes.filter((box) => {
+    const { left, right, top, bottom } = box.getBoundingClientRect();
+    const hit = (x, y) => box.contains(box.ownerDocument.elementFromPoint(x, y));
+    return hit(right + 10, top + 10) || hit(left + 10, bottom + 10);
+  }).map((box) => box.closest("section").querySelector("h2").textContent));
+  expect(leaks).toEqual([]);
+
+  await page.clock.runFor(1200);
+  await checkExamples(page, 13);
+  await expect(lists.nth(2)).toHaveCSS("height", "32px");
 });
 
 test("max width caps each example without forcing a narrow page to scroll sideways", async ({ page }) => {

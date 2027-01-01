@@ -89,7 +89,7 @@ Inline renderers work. A new function or children array triggers a fit, even whe
 
 ### Schedule resize work
 
-Pass `onResize` to choose when to apply a container resize. Call the supplied `truncate()` to measure the latest items and renderer, even if the list was filtered or the container returned to its previous width during the delay.
+Pass `onResize` to choose when to apply a container resize. While waiting, the list holds its previous height and clips overflow. The old control may be clipped too. Call the supplied `truncate()` to release the height and fit the latest items, even if the container returned to its previous width during the delay.
 
 For a table, keep one timer per list so resizing one cell cannot cancel another cell's update.
 
