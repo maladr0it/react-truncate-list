@@ -24,7 +24,7 @@ test("the CommonJS entry renders all children without item wrappers before hydra
 
 test("empty and short lists use only the height they need", async ({ page }) => {
   await page.goto("/");
-  const items = page.getByLabel("Items");
+  const items = page.getByRole("slider", { name: "Items", exact: true });
   const list = page.locator(".list");
   await expect(page.getByLabel("Max rows")).toHaveValue("2");
   await items.fill("0");
@@ -40,12 +40,14 @@ test("maxRows and CSS max-height work separately and together", async ({ page })
   await page.addStyleTag({ content: ".city, .list button {width: 100px}" });
   const list = page.locator(".list");
   const rows = page.getByLabel("Max rows");
-  const height = page.getByLabel("Max height");
+  const height = page.getByRole("slider", { name: "Max height", exact: true });
+  await expect(height).toHaveAttribute("aria-valuetext", "None");
   // Four 100px items with three 8px gaps exactly fill a row.
   await page.getByLabel("Width").fill("424");
   await expect(list.locator(".city:visible")).toHaveCount(7);
   await expect(list.getByRole("button")).toHaveText("+11 more");
   await height.fill("71");
+  await expect(height).toHaveAttribute("aria-valuetext", "71px");
   await expect(list.locator(".city:visible")).toHaveCount(3);
   await expect(list).toHaveCSS("height", "32px");
   await height.fill("112");
@@ -54,7 +56,8 @@ test("maxRows and CSS max-height work separately and together", async ({ page })
   await expect(list.locator(".city:visible")).toHaveCount(11);
   await height.fill("72");
   await expect(list.locator(".city:visible")).toHaveCount(7);
-  await height.clear();
+  await height.press("Home");
+  await expect(height).toHaveAttribute("aria-valuetext", "None");
   await expect(list.locator(".city:visible")).toHaveCount(18);
   await expect(list.getByRole("button")).toHaveCount(0);
 });
@@ -111,7 +114,7 @@ test("only the control fits, then neither fits and the list recovers", async ({ 
   await expect(list.getByRole("button")).toHaveText("+18 more");
   await height.fill("31");
   await expect(list.locator(":scope > :visible")).toHaveCount(0);
-  await height.clear();
+  await height.fill("0");
   await expect(list.getByRole("button")).toBeVisible();
   await width.fill("1");
   await expect(list.locator(":scope > :visible")).toHaveCount(0);
@@ -182,7 +185,7 @@ test("the width slider updates the toggle immediately and debounces the second l
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
 
   const resize = async (width) => {
-    await page.getByRole("slider").fill(width);
+    await page.getByRole("slider", { name: "Max width", exact: true }).fill(width);
     await waitForResize(page.locator(".debounced"));
     await page.clock.runFor(180);
   };

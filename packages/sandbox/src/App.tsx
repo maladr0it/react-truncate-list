@@ -5,6 +5,32 @@ import { useDebouncedResize } from "./useDebouncedResize";
 const cities = ["Tokyo", "Lisbon", "New York", "Cairo", "Berlin", "Seoul", "Lima", "Kyoto", "Paris", "Vienna"];
 const delay = 300;
 
+type SliderProps = {
+  label: string;
+  min?: number;
+  max: number;
+  value: number;
+  text?: string;
+  onChange: (value: number) => void;
+};
+
+function Slider({ label, min = 0, max, value, text, onChange }: SliderProps) {
+  return (
+    <label className="slider">
+      {label}
+      <span aria-hidden="true">{text ?? value}</span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        value={value}
+        aria-valuetext={text}
+        onChange={(e) => onChange(e.currentTarget.valueAsNumber)}
+      />
+    </label>
+  );
+}
+
 function cityChips(count: number) {
   return Array.from({ length: count }, (_, i) => (
     <span key={i} className="city">
@@ -47,24 +73,15 @@ export function App() {
   return (
     <>
       <div className="inputs" onChange={() => setExpanded(false)}>
-        <label>
-          Max width (px)
-          <input type="number" min="1" value={width} onChange={(e) => setWidth(+e.target.value)} />
-        </label>
-        <label>
-          Resize both lists
-          <input type="range" min="100" max="1000" value={width} onChange={(e) => setWidth(+e.target.value)} />
-        </label>
-        <label>
-          Items
-          <input
-            type="number"
-            min="0"
-            max="1000"
-            value={count}
-            onChange={(e) => setCount(Math.min(+e.target.value, 1000))}
-          />
-        </label>
+        <Slider label="Max width" min={1} max={1000} value={width} text={`${width}px`} onChange={setWidth} />
+        <Slider
+          label="Max height"
+          max={400}
+          value={height}
+          text={height ? `${height}px` : "None"}
+          onChange={setHeight}
+        />
+        <Slider label="Items" max={1000} value={count} onChange={setCount} />
         <label>
           Max rows
           <input
@@ -73,16 +90,6 @@ export function App() {
             placeholder="None"
             value={rows || ""}
             onChange={(e) => setRows(+e.target.value)}
-          />
-        </label>
-        <label>
-          Max height (px)
-          <input
-            type="number"
-            min="1"
-            placeholder="None"
-            value={height || ""}
-            onChange={(e) => setHeight(+e.target.value)}
           />
         </label>
         <a href="/">Reset</a>

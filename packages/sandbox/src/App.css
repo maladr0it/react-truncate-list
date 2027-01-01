@@ -56,10 +56,23 @@ input[type="number"] {
   width: 88px;
 }
 
-input[type="range"] {
+.slider {
+  flex: 1 1 148px;
+  max-width: 190px;
+  grid-template-columns: 1fr auto;
+}
+
+.slider span {
+  color: #475a70;
+  font-variant-numeric: tabular-nums;
+}
+
+.slider input {
+  grid-column: 1 / -1;
+  width: 100%;
   accent-color: #175aba;
   margin: 0;
-  padding: 8px 0;
+  padding: 7px 0;
 }
 
 button {
