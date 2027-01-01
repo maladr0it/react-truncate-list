@@ -12,7 +12,11 @@ export type TruncatedRowsProps = {
   className?: string;
   style?: React.CSSProperties;
   renderTruncator: (props: TruncatorProps) => React.ReactNode;
+  /** When supplied, call truncate() to apply the latest size, e.g. after a debounce. */
+  onResize?: (event: { truncate: () => void }) => void;
 };
+
+type Measure = (source?: "resize" | "count") => void;
 
 // Flexbox determines the rows. Only reveal more items when the scan reaches
 // the hidden suffix, so resizing a long list usually lays out a short prefix.
@@ -79,6 +83,7 @@ export function TruncatedRows({
   className,
   style,
   renderTruncator,
+  onResize,
 }: TruncatedRowsProps) {
   if (typeof renderTruncator !== "function") {
     throw new TypeError("TruncatedRows requires a renderTruncator function.");
@@ -89,7 +94,8 @@ export function TruncatedRows({
     ref.current = node;
   }, []);
   const [hidden, setHidden] = useState(0);
-  const refresh = useRef<() => void>(undefined);
+  const refresh = useRef<Measure>(undefined);
+  const truncate = useCallback(() => refresh.current?.(), []);
 
   useLayoutEffect(() => {
     const box = ref.current!;
@@ -99,24 +105,29 @@ export function TruncatedRows({
       heightLimit = Infinity;
     let previous: DOMRect | undefined;
 
-    function measure(countChanged = false) {
+    const measure: Measure = (source) => {
       const css = getComputedStyle(box);
       const maxHeight = css.maxHeight.endsWith("px") ? parseFloat(css.maxHeight) : Infinity;
       const bounds = box.getBoundingClientRect();
+      const resized = bounds.width !== width || maxHeight !== heightLimit;
+      if (source === "resize" && resized && onResize) {
+        onResize({ truncate });
+        return;
+      }
       const size = control.getBoundingClientRect();
       const last = previous;
       previous = size;
-      if (last && bounds.width === width && maxHeight === heightLimit) {
+      if (last && !resized) {
         if (!size.width || (size.width === last.width && size.height === last.height)) return;
         // A shorter label at the next count must not oscillate between two cutoffs.
-        if (countChanged && size.width <= last.width && size.height <= last.height) return;
+        if (source === "count" && size.width <= last.width && size.height <= last.height) return;
       }
       width = bounds.width;
       heightLimit = maxHeight;
       setHidden(fit(bounds, size, maxHeight, css.direction === "rtl"));
-    }
+    };
 
-    refresh.current = () => measure(true);
+    refresh.current = measure;
     measure();
     // Changing the visible prefix can resize the observed box. Write outside
     // ResizeObserver delivery to avoid a feedback loop in wrapping table cells.
@@ -125,7 +136,7 @@ export function TruncatedRows({
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        measure();
+        measure("resize");
       });
     }
     const observer = new ResizeObserver(schedule);
@@ -134,15 +145,16 @@ export function TruncatedRows({
     // A media query can raise max-height without resizing the collapsed box.
     window.addEventListener("resize", schedule);
     return () => {
+      refresh.current = undefined;
       observer.disconnect();
       window.removeEventListener("resize", schedule);
       cancelAnimationFrame(frame);
     };
-  }, [Root, maxRows, gap, children, className, style, renderTruncator]);
+  }, [Root, maxRows, gap, children, className, style, renderTruncator, onResize, truncate]);
 
   // The first overflow mounts the real control. Account for its size before paint.
   useLayoutEffect(() => {
-    refresh.current?.();
+    refresh.current?.("count");
   }, [hidden]);
 
   const Control = Root === "ul" ? "li" : "div";

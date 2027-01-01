@@ -1,5 +1,5 @@
-import { memo, useEffect, useState } from "react";
-import { TruncatedRows } from "react-truncate-list";
+import { memo, useEffect, useRef, useState } from "react";
+import { TruncatedRows, type TruncatedRowsProps } from "react-truncate-list";
 
 const params = new URLSearchParams(location.search);
 
@@ -10,6 +10,24 @@ function size(name: string, fallback: number, max: number) {
 
 const lists = size("lists", 30, 100);
 const items = size("items", 100, 1000);
+const delay = size("debounce", 0, 5000);
+
+// Each table cell needs its own timer so other cells cannot cancel its resize.
+function DebouncedRows(props: TruncatedRowsProps) {
+  const timer = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return (
+    <TruncatedRows
+      {...props}
+      onResize={({ truncate }) => {
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(truncate, delay);
+      }}
+    />
+  );
+}
+
+const Rows = delay ? DebouncedRows : TruncatedRows;
 
 // Resize just the table. Each list must update from its own ResizeObserver.
 const Cases = memo(function Cases() {
@@ -22,7 +40,7 @@ const Cases = memo(function Cases() {
         return (
           <tr key={i}>
             <td dir={rtl ? "rtl" : "ltr"}>
-              <TruncatedRows
+              <Rows
                 as={rtl ? "ul" : "div"}
                 maxRows={maxRows}
                 style={{ maxHeight: i % 8 >= 4 ? 72 : undefined }}
@@ -37,7 +55,7 @@ const Cases = memo(function Cases() {
                     {j + 1}
                   </Tag>
                 ))}
-              </TruncatedRows>
+              </Rows>
             </td>
           </tr>
         );
@@ -72,6 +90,10 @@ export function Stress() {
         <label>
           Items per list
           <input type="number" name="items" min="1" max="1000" defaultValue={items} required />
+        </label>
+        <label>
+          Debounce (ms)
+          <input type="number" name="debounce" min="0" max="5000" defaultValue={delay} />
         </label>
         <button>Load</button>
         <label>

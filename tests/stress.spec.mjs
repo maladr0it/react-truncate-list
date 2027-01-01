@@ -63,6 +63,36 @@ test("a long list reveals multiple batches after widening", async ({ page }) => 
   await checkTable(page, 2, 1000, 27, 27);
 });
 
+test("debounced cells wait for the last resize and update independently", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+  await page.goto("/stress?lists=8&items=5&debounce=200");
+  await checkTable(page, 8, 5, 5, 5);
+  await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
+
+  const width = page.getByLabel("Table width");
+  const resize = async (value) => {
+    await width.fill(String(value));
+    // Wait for native ResizeObserver delivery before advancing the frame clock.
+    await page.locator("table").evaluate(
+      (table) =>
+        new Promise((resolve) => {
+          const observer = new globalThis.ResizeObserver(() => {
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(table);
+        }),
+    );
+    await page.clock.runFor(125);
+  };
+  await resize(320);
+  await resize(130);
+  // The first deadline has passed, but the second resize reset every timer.
+  await expect(page.locator(".count")).toHaveCount(0);
+  await page.clock.runFor(125);
+  await checkTable(page, 8, 5, 1, 2);
+});
+
 test("the stress page finishes a resize sweep and settles", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Stress test" }).click();

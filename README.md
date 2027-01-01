@@ -19,6 +19,7 @@ Use the origin Vite prints. Development loads the library source directly. Playw
 - `/` has numeric inputs for width, item count, row limit and height limit. Clear either limit to disable it. The example owns expansion and keyboard focus.
 - `/stress` renders 30 table cells with 100 chips each. Open `/stress?lists=2&items=1000` for long lists or `/stress?lists=100&items=20` for many observers. The page accepts 1–100 lists and 1–1000 items per list.
 - Change **Table width** for a repeatable case. **Run resize test** sweeps from 816px to 96px and back over 121 frames, then stops. The lists stay mounted. The table alternates left-to-right divs and right-to-left lists, using row limits, CSS height limits and both together.
+- Set **Debounce (ms)** and select **Load** to exercise `onResize` with a separate timer per cell. Try `/stress?lists=8&items=5&debounce=200`. Zero uses the default scheduling.
 
 Edit the library in `packages/react-truncate-list/src/index.tsx` and `styles.css`. The pages live in `packages/sandbox/src/App.tsx` and `Stress.tsx`. Use real browser layout in `tests/list.spec.mjs` and `tests/stress.spec.mjs`. Check visible items, the hidden count, control placement and browser errors after resizing.
 
@@ -73,6 +74,30 @@ return (
 );
 ```
 
+### Schedule resize work
+
+By default the list handles resizes on the next animation frame. Pass `onResize` to choose when to remeasure after the available width or CSS height limit changes. Call the supplied `truncate()` to apply the latest size. Initial layout and changes to children or layout props still measure immediately.
+
+For a table, keep one timer per list so resizing one cell cannot cancel another cell's update.
+
+```tsx
+const timer = useRef<number | undefined>(undefined);
+useEffect(() => () => window.clearTimeout(timer.current), []);
+
+return (
+  <TruncatedRows
+    maxRows={2}
+    onResize={({ truncate }) => {
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(truncate, 150);
+    }}
+    renderTruncator={({ hiddenItemsCount }) => <span>+{hiddenItemsCount}</span>}
+  >
+    {chips}
+  </TruncatedRows>
+);
+```
+
 ### Layout contract
 
 - Import the CSS once. The component owns horizontal flex wrapping, alignment and `gap` (8px by default). Set available width, padding and borders on a parent. Use nonshrinking items with no outer margins. Direction is inherited.
@@ -84,7 +109,7 @@ return (
 
 Use the named `TruncatedRows` export and `TruncatedRowsProps` type. Keep your count renderer and the CSS import. Replace height calculations with `maxRows` or keep a CSS `max-height`. Pass spacing via `gap`. Remove selectors targeting automatic li wrappers and the old `.react-truncate-list` class. Only the control has a library-supplied wrapper.
 
-Use the expansion recipe in place of `alwaysShowTruncator`. Resizes are scheduled internally on the next animation frame. The old `onResize` callback and arbitrary layouts have been removed.
+Use the expansion recipe in place of `alwaysShowTruncator`. Existing `onResize={({ truncate }) => ...}` handlers can keep their scheduling logic. Arbitrary layouts are no longer supported.
 
 ## Release policy
 
