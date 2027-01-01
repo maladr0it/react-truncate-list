@@ -3,16 +3,25 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TruncatedRows } from "react-truncate-list";
 
+test("TruncatedRows requires a renderer even before measuring overflow", () => {
+  expect(() => renderToStaticMarkup(createElement(TruncatedRows))).toThrow(/renderTruncator/);
+});
+
 test("the CommonJS entry renders all children without item wrappers before hydration", () => {
   const html = renderToStaticMarkup(
-    createElement(TruncatedRows, null, createElement("span", null, "A"), createElement("span", null, "B")),
+    createElement(
+      TruncatedRows,
+      { renderTruncator: () => createElement("button", null, "More") },
+      createElement("span", null, "A"),
+      createElement("span", null, "B"),
+    ),
   );
   expect(html).toContain("<span>A</span><span>B</span>");
   expect(html).not.toContain("data-row-overflow");
   expect(html).not.toContain("<button");
 });
 
-for (const example of ["Default", "Right to left", "Custom button"]) {
+for (const example of ["Compact button", "Right to left", "Text button"]) {
   test(`${example} counts the hidden cities and fits the requested rows`, async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: example }).click();
@@ -28,7 +37,7 @@ for (const example of ["Default", "Right to left", "Custom button"]) {
     const visible = await cities.count();
     expect(visible).toBeGreaterThan(0);
     const hidden = 18 - visible;
-    await expect(control).toHaveText(example === "Custom button" ? `${hidden} more ↓` : `+${hidden}`);
+    await expect(control).toHaveText(example === "Text button" ? `${hidden} more ↓` : `+${hidden}`);
     await expect(list).toHaveCSS("height", "72px");
     expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
@@ -67,7 +76,7 @@ test("a long list reveals additional batches and fits the button exactly", async
 test("measuring a custom control keeps two rows in a vertically centered parent", async ({ page }) => {
   await page.setViewportSize({ width: 743, height: 900 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Custom button" }).click();
+  await page.getByRole("button", { name: "Text button" }).click();
   const list = page.locator(".list");
   await expect(list.getByRole("button")).toBeVisible();
   await expect(list).toHaveCSS("height", "72px");
@@ -79,7 +88,7 @@ test("resizing just the custom button makes room for it and reclaims that room",
     content: ".list { width: 440px } .city { width: 100px } .list button.custom { width: 110px }",
   });
   await page.getByRole("slider", { name: "Max rows" }).press("Home");
-  await page.getByRole("button", { name: "Custom button" }).click();
+  await page.getByRole("button", { name: "Text button" }).click();
   const list = page.locator(".list");
   const cities = list.locator(".city:visible");
   const button = list.getByRole("button");
@@ -150,7 +159,7 @@ test("only the truncator fits, then nothing fits and the list recovers", async (
   await expect(list.getByRole("button")).toBeVisible();
 });
 
-for (const example of ["Default", "Custom button"]) {
+for (const example of ["Compact button", "Text button"]) {
   test(`${example} expands and collapses without replacing chips or losing focus`, async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: example }).click();
@@ -162,7 +171,7 @@ for (const example of ["Default", "Custom button"]) {
     const before = await control.innerText();
     await control.press("Enter");
     await expect(control).toHaveAttribute("aria-expanded", "true");
-    await expect(control).toHaveText(example === "Custom button" ? "Show fewer ↑" : "Show less");
+    await expect(control).toHaveText(example === "Text button" ? "Show fewer ↑" : "Show less");
     await expect(control).toBeFocused();
     await expect(list.locator(".city:visible")).toHaveCount(18);
     expect(await chip.isVisible()).toBe(true);
@@ -175,7 +184,7 @@ for (const example of ["Default", "Custom button"]) {
   });
 }
 
-test("reset collapses the default control even with unchanged sliders", async ({ page }) => {
+test("reset collapses the compact button even with unchanged sliders", async ({ page }) => {
   await page.goto("/");
   const control = page.locator(".list button");
   await control.click();

@@ -25,13 +25,27 @@ const cities = [
 ];
 
 const examples = {
-  Default: "Select +N to show every city. Select Show less to restore the row limit.",
-  "Custom button": "The list measures your button and supplies the count, expanded state and toggle.",
+  "Compact button": "Select +N to show every city. Select Show less to restore the row limit.",
+  "Text button": "The list measures your button and supplies the count, expanded state and toggle.",
   "Right to left": "Rows start on the right. The count follows the last visible city.",
   "List markup": "The container is a <ul>. Each city is a <li> supplied by the caller.",
 };
 
-function cityButton({ hiddenItemsCount, expanded, toggle }: TruncatorProps) {
+function compactButton({ hiddenItemsCount, expanded, toggle }: TruncatorProps) {
+  return (
+    <button
+      type="button"
+      dir="ltr"
+      aria-expanded={expanded}
+      aria-label={expanded ? "Show less" : `Show ${hiddenItemsCount} more`}
+      onClick={toggle}
+    >
+      {expanded ? "Show less" : `+${hiddenItemsCount}`}
+    </button>
+  );
+}
+
+function textButton({ hiddenItemsCount, expanded, toggle }: TruncatorProps) {
   return (
     <button type="button" className="custom" aria-expanded={expanded} onClick={toggle}>
       {expanded ? "Show fewer" : `${hiddenItemsCount} more`} <span aria-hidden="true">{expanded ? "↑" : "↓"}</span>
@@ -44,7 +58,7 @@ type Example = keyof typeof examples;
 const initial = { width: 60, rows: 2, count: cities.length };
 
 export const App = () => {
-  const [example, setExample] = useState<Example>("Default");
+  const [example, setExample] = useState<Example>("Compact button");
   const [width, setWidth] = useState(initial.width);
   const [rows, setRows] = useState(initial.rows);
   const [count, setCount] = useState(initial.count);
@@ -64,7 +78,7 @@ export const App = () => {
 
   const reset = () => {
     setResetId((id) => id + 1);
-    setExample("Default");
+    setExample("Compact button");
     setWidth(initial.width);
     setRows(initial.rows);
     setCount(initial.count);
@@ -104,7 +118,7 @@ export const App = () => {
               rows={rows}
               gap={8}
               as={semantic ? "ul" : "div"}
-              renderTruncator={example === "Custom button" ? cityButton : undefined}
+              renderTruncator={example === "Text button" ? textButton : compactButton}
             >
               {items}
             </TruncatedRows>

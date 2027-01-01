@@ -13,22 +13,8 @@ export type TruncatedRowsProps = {
   as?: "div" | "ul";
   className?: string;
   style?: React.CSSProperties;
-  renderTruncator?: (props: TruncatorProps) => React.ReactNode;
+  renderTruncator: (props: TruncatorProps) => React.ReactNode;
 };
-
-function defaultTruncator({ hiddenItemsCount, expanded, toggle }: TruncatorProps) {
-  return (
-    <button
-      type="button"
-      dir="ltr"
-      aria-expanded={expanded}
-      aria-label={expanded ? "Show less" : `Show ${hiddenItemsCount} more`}
-      onClick={toggle}
-    >
-      {expanded ? "Show less" : `+${hiddenItemsCount}`}
-    </button>
-  );
-}
 
 // Flexbox determines the rows. Only reveal more chips when the scan reaches
 // the hidden suffix. A short list usually needs one batch.
@@ -82,8 +68,12 @@ export function TruncatedRows({
   as: Root = "div",
   className,
   style,
-  renderTruncator = defaultTruncator,
+  renderTruncator,
 }: TruncatedRowsProps) {
+  if (typeof renderTruncator !== "function") {
+    throw new TypeError("TruncatedRows requires a renderTruncator function.");
+  }
+
   const ref = useRef<HTMLElement | null>(null);
   const attach = useCallback((node: HTMLElement | null) => {
     ref.current = node;

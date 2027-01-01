@@ -1,7 +1,7 @@
 {
   "name": "react-truncate-list",
   "version": "1.0.5",
-  "description": "Limit wrapping React children to a number of rows with a customizable show more control",
+  "description": "Limit wrapping React children to a number of rows with your own overflow indicator",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/maladr0it/react-truncate-list.git",

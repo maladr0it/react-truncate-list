@@ -1,6 +1,6 @@
 # react-truncate-list
 
-`TruncatedRows` limits wrapping React children to a maximum number of rows. One button shows the hidden count, expands the list and collapses it again. You can replace the whole button.
+`TruncatedRows` limits wrapping React children to a maximum number of rows. Supply the required `renderTruncator` function to show a count, a button or another React element when items overflow.
 
 ## Run the local demo
 
@@ -10,7 +10,7 @@ Use Node.js 24 in the [repository](https://github.com/maladr0it/react-truncate-l
 npm run playground
 ```
 
-This opens the playground in a browser. To control the browser yourself, run `npm run dev` and open the URL Vite prints. Change the width, row limit and item count. Try the custom button, right-to-left layout and list markup.
+This opens the playground in a browser. To control the browser yourself, run `npm run dev` and open the URL Vite prints. Change the width, row limit and item count. Try both button styles, right-to-left layout and list markup.
 
 ## Integrate in a React app
 
@@ -22,7 +22,11 @@ import "react-truncate-list/dist/styles.css";
 
 export function Cities({ names }: { names: string[] }) {
   return (
-    <TruncatedRows rows={2} gap={8}>
+    <TruncatedRows
+      rows={2}
+      gap={8}
+      renderTruncator={({ hiddenItemsCount }) => <span>+{hiddenItemsCount}</span>}
+    >
       {names.map(name => <span key={name}>{name}</span>)}
     </TruncatedRows>
   );
@@ -31,7 +35,7 @@ export function Cities({ names }: { names: string[] }) {
 
 ### Custom controls
 
-Pass `renderTruncator` to supply your own React content. The library measures the control and owns the expanded state. The same control stays mounted across expansion and collapse while the list needs truncation.
+For an interactive control, use `expanded` and `toggle` from the renderer. The library measures your control, manages expansion and keeps the control mounted across toggles.
 
 ```tsx
 <TruncatedRows
@@ -46,7 +50,7 @@ Pass `renderTruncator` to supply your own React content. The library measures th
 </TruncatedRows>
 ```
 
-- The default button reads `+N` when collapsed and `Show less` when expanded. A custom renderer can also return a noninteractive label. It receives zero hidden items while expanded. The control disappears if all items fit without it.
+- `hiddenItemsCount` is zero while expanded. The control disappears if all items fit without it.
 - Keep the control on one line. A stable width or a label that grows with the count works best. The algorithm reserves extra space if the label grows during measurement, so a label that gets shorter at a higher count may leave room unused.
 
 ### Layout contract
