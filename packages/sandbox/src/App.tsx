@@ -1,87 +1,134 @@
-import { useRef, useState } from "react";
-import { TruncatedRows } from "react-truncate-list";
+import { useState } from "react";
+import { TruncatedList } from "react-truncate-list";
+import "react-truncate-list/dist/styles.css";
+import { useDebouncedCallback } from "use-debounce";
 
-const cities = ["Tokyo", "Lisbon", "New York", "Cairo", "Berlin", "Seoul", "Lima", "Kyoto", "Paris", "Vienna"];
+import "./App.css";
 
-export function App() {
-  const [width, setWidth] = useState(420);
-  const [count, setCount] = useState(18);
-  const [rows, setRows] = useState(2);
-  const [height, setHeight] = useState(0);
+const ITEMS = ["foo", "bar", "baz", "qux", "quux", "corge", "grault", "waldo", "fred", "plugh", "xyzzy", "thud"];
+
+const INITIAL_ITEMS = Array.from({ length: 10 }, () => ITEMS).flat(1);
+
+const DEBOUNCE_TIMES = [100, 1000];
+
+export const App = () => {
+  const [items, setItems] = useState(INITIAL_ITEMS);
   const [expanded, setExpanded] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
+  const [debounceTime, setDebounceTime] = useState(DEBOUNCE_TIMES[0]);
 
-  function toggle() {
-    setExpanded(!expanded);
-    requestAnimationFrame(() => button.current?.focus());
-  }
+  const expand = () => {
+    setExpanded(true);
+  };
+
+  const collapse = () => {
+    setExpanded(false);
+  };
+
+  const addItem = () => {
+    setItems((prev) => [...prev, ITEMS[prev.length % ITEMS.length]]);
+  };
+
+  const removeItem = () => {
+    setItems((prev) => prev.slice(0, Math.max(0, prev.length - 1)));
+  };
+
+  const handleResize = useDebouncedCallback((bag: { truncate: () => void }) => {
+    bag.truncate();
+  }, debounceTime);
 
   return (
-    <>
-      <div className="inputs" onChange={() => setExpanded(false)}>
-        <label>
-          Max width (px)
-          <input type="number" min="1" value={width} onChange={(e) => setWidth(+e.target.value)} />
-        </label>
-        <label>
-          Items
-          <input
-            type="number"
-            min="0"
-            max="1000"
-            value={count}
-            onChange={(e) => setCount(Math.min(+e.target.value, 1000))}
-          />
-        </label>
-        <label>
-          Max rows
-          <input
-            type="number"
-            min="1"
-            placeholder="None"
-            value={rows || ""}
-            onChange={(e) => setRows(+e.target.value)}
-          />
-        </label>
-        <label>
-          Max height (px)
-          <input
-            type="number"
-            min="1"
-            placeholder="None"
-            value={height || ""}
-            onChange={(e) => setHeight(+e.target.value)}
-          />
-        </label>
-        <a href="/">Reset</a>
+    <div>
+      <button onClick={addItem}>Add item</button>
+      <button onClick={removeItem}>Remove item</button>
+
+      <h1>Default behavior</h1>
+      <div className="demo">
+        <TruncatedList
+          className="list resizable"
+          renderTruncator={({ hiddenItemsCount }) => <div className="listItem">+{hiddenItemsCount}</div>}
+        >
+          {items.map((item, i) => (
+            <div key={i} className="listItem">
+              {item}
+            </div>
+          ))}
+        </TruncatedList>
       </div>
 
-      <div className="preview" style={{ width }}>
-        <TruncatedRows
-          className="list"
-          maxRows={expanded ? undefined : rows || undefined}
-          style={{ maxHeight: expanded ? undefined : height || undefined }}
-          renderTruncator={({ hiddenItemsCount }) =>
-            !expanded && (
-              <button type="button" ref={button} aria-expanded={false} onClick={toggle}>
-                +{hiddenItemsCount} more
-              </button>
-            )
-          }
+      <h1>RTL</h1>
+      <div className="demo" dir="rtl">
+        <TruncatedList
+          className="list resizable"
+          renderTruncator={({ hiddenItemsCount }) => <div className="listItem">+{hiddenItemsCount}</div>}
         >
-          {Array.from({ length: count }, (_, i) => (
-            <span key={i} className="city">
-              {cities[i % cities.length]}
-            </span>
+          {items.map((item, i) => (
+            <div key={i} className="listItem">
+              {item}
+            </div>
           ))}
-          {expanded && (
-            <button type="button" ref={button} aria-expanded onClick={toggle}>
-              Show less
-            </button>
-          )}
-        </TruncatedRows>
-        {count === 0 && "No cities"}
+        </TruncatedList>
       </div>
-    </>
+
+      <h1>Interactive truncator</h1>
+      <div className="demo">
+        <TruncatedList
+          className={`list expandable ${expanded ? "expanded" : ""}`}
+          alwaysShowTruncator
+          renderTruncator={({ hiddenItemsCount }) => {
+            if (hiddenItemsCount > 0) {
+              return (
+                <button className="expandButton" onClick={expand}>
+                  {hiddenItemsCount} more...
+                </button>
+              );
+            }
+            return (
+              <button className="expandButton" onClick={collapse}>
+                hide
+              </button>
+            );
+          }}
+        >
+          {items.map((item, i) => (
+            <div key={i} className="listItem">
+              {item}
+            </div>
+          ))}
+        </TruncatedList>
+      </div>
+
+      <h1>Debounced truncation</h1>
+
+      <div className="demo">
+        <fieldset>
+          <legend>Debounce time (ms)</legend>
+          {DEBOUNCE_TIMES.map((time) => (
+            <label key={time} className="radio-label">
+              <input
+                type="radio"
+                value="debounce"
+                checked={debounceTime === time}
+                onChange={() => setDebounceTime(time)}
+              />
+              {time}
+            </label>
+          ))}
+        </fieldset>
+
+        <TruncatedList
+          className="list resizable"
+          onResize={handleResize}
+          renderTruncator={({ hiddenItemsCount }) => <div className="listItem">+{hiddenItemsCount}</div>}
+        >
+          {items.map((item, i) => (
+            <div key={i} className="listItem">
+              {item}
+            </div>
+          ))}
+        </TruncatedList>
+      </div>
+    </div>
   );
-}
+};
+
+export default App;

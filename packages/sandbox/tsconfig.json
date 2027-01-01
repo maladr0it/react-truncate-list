@@ -1,19 +1,43 @@
 {
   "compilerOptions": {
     "target": "ESNext",
-    "lib": ["DOM", "DOM.Iterable", "ESNext"],
-    "types": ["vite/client", "node"],
+    "useDefineForClassFields": true,
+    "lib": [
+      "DOM",
+      "DOM.Iterable",
+      "ESNext"
+    ],
+    "allowJs": false,
     "skipLibCheck": true,
+    "esModuleInterop": false,
+    "allowSyntheticDefaultImports": true,
     "strict": true,
+    "forceConsistentCasingInFileNames": true,
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
+    "baseUrl": ".",
     "paths": {
-      "react-truncate-list": ["../react-truncate-list/src/index.tsx"],
-      "react-truncate-list/dist/styles.css": ["../react-truncate-list/src/styles.css"]
+      "react-truncate-list": [
+        "../react-truncate-list/src/index.tsx"
+      ],
+      "react-truncate-list/*": [
+        "../react-truncate-list/src/*"
+      ]
     }
   },
-  "include": ["src", "vite.config.ts"]
+  "types": [
+    "vite/client"
+  ],
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "./tsconfig.node.json"
+    }
+  ]
 }

@@ -1,97 +1,119 @@
 # react-truncate-list
 
-`TruncatedRows` shows the longest prefix of wrapping React items that fits with an application-supplied overflow indicator. The API below is on `main`. The published 1.x package uses `TruncatedList`.
+Truncate a list of elements with a symbol or component of your choice.
 
-## Run and verify
+- no opinionated styles - fully customizable
+- < 1kb bundle size
+- SSR friendly
 
-Use Node.js 24 in the repository root. Run `npm ci` on a fresh checkout.
+## Demos
 
-| Task | Command |
-| --- | --- |
-| Start Vite and open the playground | `npm run playground` |
-| Start Vite without opening a browser | `npm run dev` |
-| Lint, build and run Playwright against the production build | `npm test` |
-| Run just the stress cases after changes | `npm run build && npx playwright test tests/stress.spec.mjs` |
-| Inspect package contents without publishing | `npm run pack:check` |
+### 1. Interactive Sandbox
+[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/github/maladr0it/react-truncate-list?file=packages/sandbox/src/App.tsx)
 
-Use the origin Vite prints. Development loads the library source directly. Playwright uses the built package, installs headless Chromium on the first `npm test` and serves the build on port 4179.
+*Note: StackBlitz WebContainers may not work in Safari.*
 
-- `/` has numeric inputs for width, item count, row limit and height limit. Clear either limit to disable it. The example owns expansion and keyboard focus.
-- `/stress` renders 30 table cells with 100 chips each. Open `/stress?lists=2&items=1000` for long lists or `/stress?lists=100&items=20` for many observers. The page accepts 1–100 lists and 1–1000 items per list.
-- Change **Table width** for a repeatable case. **Run resize test** sweeps from 816px to 96px and back over 121 frames, then stops. The lists stay mounted. The table alternates left-to-right divs and right-to-left lists, using row limits, CSS height limits and both together.
+### 2. Static Preview
+[View Live Demo](https://maladr0it.github.io/react-truncate-list/)
+*Works in all browsers.*
 
-Edit the library in `packages/react-truncate-list/src/index.tsx` and `styles.css`. The pages live in `packages/sandbox/src/App.tsx` and `Stress.tsx`. Use real browser layout in `tests/list.spec.mjs` and `tests/stress.spec.mjs`. Check visible items, the hidden count, control placement and browser errors after resizing.
+## Purpose
 
-## Integrate in a React app
+Have you ever needed to make something like the design below?
 
-```tsx
-import { TruncatedRows } from "react-truncate-list";
+![img](images/use-case.png)
+
+This is surprisingly hard to accomplish, as there is no way to know ahead of time how many items can fit within the space available. This is a low-level library to give you the tools necessary to make this a breeze.
+
+## Installation
+
+1. Add the `react-truncate-list` package
+
+```bash
+npm i react-truncate-list
+```
+
+2. If your project targets older browsers, add the `resize-observer-polyfill` package to support the `ResizeObserver` API (https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver).
+
+```bash
+npm i resize-observer-polyfill
+```
+
+3. Import the package and its required CSS and use it 🚀
+
+```js
+import { TruncatedList } from "react-truncate-list";
 import "react-truncate-list/dist/styles.css";
-
-export function Cities({ names }: { names: string[] }) {
-  return (
-    <TruncatedRows
-      maxRows={2}
-      gap={8}
-      renderTruncator={({ hiddenItemsCount }) => <span>+{hiddenItemsCount}</span>}
-    >
-      {names.map((name) => <span key={name}>{name}</span>)}
-    </TruncatedRows>
-  );
-}
 ```
 
-### Limits
+## How to use
 
-- `maxRows` is an optional positive integer. A short list uses only the rows it needs.
-- Set CSS `max-height` on the component via `className` or `style={{ maxHeight: 72 }}`. Use a length that computes to pixels, such as `px` or `rem`. The limit includes the control. A fixed `height` reserves space and does not set a truncation limit.
-- With both limits, the first one reached wins. Without either limit all items are shown.
-- `renderTruncator` is required. It receives `{ hiddenItemsCount }` and supplies a React node when items overflow. Keep it on one line. A label that shrinks as the count increases can leave space unused.
-- The control can be the only visible element. If the control itself is too large it is hidden. Render an empty state outside the list when there are no items.
+This library simply provides an unstyled `<ul>` that will render a component of your choice after the last item that fits within it before overflowing. It is up to you to provide a `max-height` or some other constraint on its dimensions so that it will experience overflow behaviour.
 
-### Expand and collapse
+Please see the [interactive demo](https://stackblitz.com/github/maladr0it/react-truncate-list?file=packages/sandbox/src/App.tsx) for concrete examples for how the library can be used. As this is a low-level library, it takes a little more work than you may be used to. However this will empower you to customise the list to look and behave exactly as you need.
 
-Keep expansion state in the caller. Remove both limits when expanded and append the collapse button as an ordinary child. The playground also demonstrates moving keyboard focus between buttons.
+## API
 
-```tsx
-const [expanded, setExpanded] = useState(false);
+### Props
 
-return (
-  <TruncatedRows
-    maxRows={expanded ? undefined : 2}
-    renderTruncator={({ hiddenItemsCount }) => (
-      <button type="button" aria-expanded={false} onClick={() => setExpanded(true)}>
-        Show {hiddenItemsCount} more
-      </button>
-    )}
-  >
-    {chips}
-    {expanded && (
-      <button type="button" aria-expanded onClick={() => setExpanded(false)}>Show less</button>
-    )}
-  </TruncatedRows>
-);
+```ts
+type RenderTruncatorFn = (state: { hiddenItemsCount: number }) => React.ReactNode;
+
+type OnResizeFn = (bag: { truncate: () => void }) => void;
+
+type Props = {
+  renderTruncator: RenderTruncatorFn;
+  alwaysShowTruncator?: boolean;
+  onResize?: OnResizeFn
+  className?: string;
+  style?: React.CSSProperties;
+  children?: React.ReactNode;
+};
 ```
 
-### Layout contract
+### `renderTruncator`
 
-- Import the CSS once. The component owns horizontal flex wrapping, alignment and `gap` (8px by default). Set available width, padding and borders on a parent. Use nonshrinking items with no outer margins. Direction is inherited.
-- Each logical item must render one measurable element with a stable key. Wrap bare text and multi-element fragments. The default root is a div. For a semantic list, use `as="ul"` and supply li children.
-- Requires React 16.8+ and `ResizeObserver` in the browser. Server rendering emits all items. Hidden items stay mounted with state and effects intact. Reserve the `data-row-overflow` attribute for the library.
-- Changes to children or layout props trigger measurement. A single observer watches the container and control. If item content changes internally without a resize, re-render the parent with updated children.
+A render function called to display a 'truncator' after the last item before overflowing the container.
 
-### Migrating from TruncatedList
+```
+renderTruncator={({ hiddenItemsCount }) => (
+  <span>{hiddenItemsCount} more items...</span>
+)}
+```
 
-Use the named `TruncatedRows` export and `TruncatedRowsProps` type. Keep your count renderer and the CSS import. Replace height calculations with `maxRows` or keep a CSS `max-height`. Pass spacing via `gap`. Remove selectors targeting automatic li wrappers and the old `.react-truncate-list` class. Only the control has a library-supplied wrapper.
+### `children` (optional)
 
-Use the expansion recipe in place of `alwaysShowTruncator`. Resizes are scheduled internally on the next animation frame. The old `onResize` callback and arbitrary layouts have been removed.
+Pass the list items as children. Each child will be automatically wrapped in an `<li>`.
 
-## Release policy
+### `alwaysShowTruncator` (optional)
 
-A commit or push to `main` never authorizes an npm release. Leave the version, changelog and tags unchanged during ordinary work.
+Always show the 'truncator', even when all items are visible. Useful for advanced use-cases such as an expanding list.
 
-When the maintainer requests a release, compare the shipped library with the last release tag. Show the maintainer the proposed version and exact entry for `packages/react-truncate-list/CHANGELOG.md` in the existing dated format. Wait for explicit approval before editing release metadata, tagging or publishing.
+### `onResize` (optional)
 
-After approval, set `VERSION` to the agreed version and run `npm version "$VERSION" -w react-truncate-list --no-git-tag-version`. Apply the approved notes. Review the package manifest, root lockfile and changelog together.
+Pass a callback for when the list resizes. You can use this to debounce the truncating effect for performance reasons, If you use this, you must manually call the provided truncate() function in your callback.
 
-Verify with `npm run pack:check` and `npm publish -w react-truncate-list --dry-run`. The publish hook runs `npm test`. Only run `npm publish -w react-truncate-list` with explicit authorization to publish.
+See the `Debounced truncation` example in the [demo](https://stackblitz.com/github/maladr0it/react-truncate-list?file=packages/sandbox/src/App.tsx).
+
+
+## SSR
+
+Before hydration, the list will have `overflow: auto` applied to it so that it is scrollable. Once hydrated in the client, a layout effect will fire, shortening the list and inserting the 'truncator'.
+
+## Contributing
+
+### Local development environment
+
+1. Install dependencies
+
+```bash
+npm install
+```
+
+2. Start the development server
+
+```bash
+npm run dev
+```
+
+This will start the library sandbox. Changes to the library will be reflected instantly.

@@ -1,118 +1,75 @@
-body {
-  margin: 24px;
-  font:
-    14px/1.5 system-ui,
-    sans-serif;
-  color: #172536;
+* {
+  box-sizing: inherit;
 }
 
-header,
-.inputs {
+body {
+  box-sizing: border-box;
+  font-family: sans-serif;
+}
+
+.demo {
+  background-color: #f0f0f0;
+  padding: 16px;
+}
+
+.card {
+  padding: 8px;
+  border: 1px solid #f0f0f0;
+  border-radius: 4px;
+  background-color: #fff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.07);
+}
+
+.list {
+  padding: 4px;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 12px 20px;
-  margin-bottom: 20px;
+  gap: 8px;
+  align-content: flex-start;
+  align-items: center;
 }
 
-h1 {
-  margin: 0;
-  font-size: 20px;
+.list.resizable {
+  width: 300px;
+  height: 72px;
+  max-height: none;
+  resize: both;
+  background-color: #fff;
 }
 
-a {
-  color: #175aba;
+.list.expandable {
+  width: 300px;
+  max-height: 36px;
+  background-color: #fff;
 }
 
-a[aria-current] {
-  color: inherit;
-  font-weight: 600;
-  text-decoration: none;
+.list.expandable.expanded {
+  max-height: none;
 }
 
-.inputs {
-  align-items: end;
-}
-
-label {
-  display: grid;
-  gap: 4px;
-}
-
-input,
-button {
-  font: inherit;
-  padding: 4px 8px;
-  border: 1px solid #b6c4d6;
-  border-radius: 5px;
-}
-
-input[type="number"] {
-  width: 88px;
-}
-
-button {
-  cursor: pointer;
-  border-color: transparent;
-}
-
-button,
-.count {
-  background: #175aba;
-  color: white;
-}
-
-button:hover {
-  background: #114080;
-}
-
-.preview {
-  outline: 1px dashed #95a9bd;
-  outline-offset: 6px;
-  margin: 32px 7px;
-  max-width: calc(100% - 14px);
-}
-
-.city,
-.list button,
-.chip,
-.count {
-  box-sizing: border-box;
-  height: 32px;
-  line-height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
+.listItem {
+  display: flex;
+  align-items: center;
   white-space: nowrap;
+  height: 28px;
+  padding: 0 12px;
+  font-size: 14px;
+  border: 1px solid #d9d9d9;
+  border-radius: 2px;
+  color: rgba(0, 0, 0, 0.65);
+  background-color: #fafafa;
 }
 
-.city,
-.chip {
-  background: #e9eff5;
+.expandButton {
+  height: 28px;
+  font-size: 14px;
+  border: none;
+  padding: 0 4px;
+  color: #1890ff;
+  background-color: transparent;
+  cursor: pointer;
 }
 
-table.preview {
-  margin-block: 12px;
-  max-width: none;
-  table-layout: fixed;
-  border-collapse: collapse;
-}
-
-td {
-  padding: 0;
-}
-
-tr + tr td {
-  padding-top: 16px;
-}
-
-.chip,
-.count {
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  padding: 0;
-}
-
-.count {
-  width: 56px;
+.radio-label {
+  display: block;
 }

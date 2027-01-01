@@ -1,23 +1,8 @@
 {
-  "private": true,
   "workspaces": [
     "./packages/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace=packages/sandbox",
-    "playground": "npm run dev --workspace=packages/sandbox -- --open",
-    "build": "npm run build --workspaces",
-    "lint": "eslint .",
-    "test": "npm run lint && npm run build && playwright install --only-shell chromium && playwright test",
-    "pack:check": "npm pack --workspace=react-truncate-list --dry-run"
-  },
-  "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.66.1",
-    "eslint": "^10.17.0",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.8",
-    "globals": "^17.15.1",
-    "typescript-eslint": "^8.79.0"
+    "dev": "npm run dev --workspace=sandbox"
   }
 }
