@@ -40,12 +40,32 @@ for (const example of ["Default", "Right to left"]) {
 test("adding and removing children handles an empty list and a single item", async ({ page }) => {
   await page.goto("/");
   const items = page.getByRole("slider", { name: "Items" });
+  const list = page.getByRole("list");
+  await expect(page.getByRole("slider", { name: "Max rows" })).toHaveValue("2");
   await items.press("Home");
   await expect(page.getByRole("listitem")).toHaveCount(0);
   await items.press("ArrowRight");
   await expect(page.getByRole("listitem")).toHaveText(["Tokyo"]);
+  await expect(list).toHaveCSS("height", "32px");
+  await items.press("ArrowRight");
+  await expect(page.getByRole("listitem")).toHaveText(["Tokyo", "Lisbon"]);
+  await expect(list).toHaveCSS("height", "32px");
   await items.press("End");
   await expect(page.getByRole("listitem").last()).toHaveText(/^\+\d+$/);
+});
+
+test("raising Max rows reveals hidden cities without a width change", async ({ page }) => {
+  await page.goto("/");
+  const rows = page.getByRole("slider", { name: "Max rows" });
+  const list = page.getByRole("list");
+  const cities = list.locator(".city:visible");
+  await rows.press("Home");
+  await expect(list).toHaveCSS("height", "32px");
+  await expect.poll(() => list.evaluate((el) => el.scrollHeight)).toBe(32);
+  const oneRow = await cities.count();
+  await rows.press("ArrowRight");
+  await expect(list).toHaveCSS("height", "72px");
+  await expect.poll(() => cities.count()).toBeGreaterThan(oneRow);
 });
 
 test("only the truncator fits, then nothing fits", async ({ page }) => {

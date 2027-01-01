@@ -44,15 +44,18 @@ export const App = () => {
   const [expanded, setExpanded] = useState(false);
   const [delay, setDelay] = useState(1000);
 
-  // Keep the children stable so width changes exercise onResize, including its debounce.
-  const items = useMemo(
-    () =>
-      Array.from({ length: count }, (_, i) => (
+  // Raising max-height may not resize a truncated list. Refresh the children
+  // when the limit changes, but keep them stable for debounced width changes.
+  const { items, maxHeight } = useMemo(
+    () => ({
+      maxHeight: `calc(${rows} * var(--tag-height) + ${rows - 1} * var(--gap))`,
+      items: Array.from({ length: count }, (_, i) => (
         <span key={i} className="city">
           {cities[i % cities.length]}
         </span>
       )),
-    [count],
+    }),
+    [count, rows],
   );
   const handleResize = useDebouncedCallback(({ truncate }: { truncate: () => void }) => truncate(), delay);
 
@@ -103,9 +106,7 @@ export const App = () => {
             <TruncatedList
               key={example}
               className="list"
-              style={{
-                height: expanded || !count ? "auto" : `calc(${rows} * var(--tag-height) + ${rows - 1} * var(--gap))`,
-              }}
+              style={{ maxHeight: expanded ? undefined : maxHeight }}
               alwaysShowTruncator={expanded}
               onResize={example === "Debounced" ? handleResize : undefined}
               renderTruncator={({ hiddenItemsCount }) =>
