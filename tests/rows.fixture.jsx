@@ -44,18 +44,48 @@ export function renderCounters(names) {
   renderStable("counters", names.map((name) => <Counter key={name} name={name} />));
 }
 
-export function render(length, label = "count") {
+const ChipWidth = React.createContext(100);
+
+function ResizingChip() {
+  const width = React.useContext(ChipWidth);
+  React.useLayoutEffect(() => ref.current?.truncate(), [width]);
+  return <span className="chip" style={{ width }}>Resizable</span>;
+}
+
+const stableItems = [<ResizingChip key="resizable" />, ...chips];
+
+export function renderChipWidth(width) {
+  flushSync(() => root.render(
+    <ChipWidth.Provider value={width}>
+      <TruncatedRows ref={ref} maxRows={1} gap={0} renderTruncator={renderCount}>
+        {stableItems}
+      </TruncatedRows>
+    </ChipWidth.Provider>,
+  ));
+}
+
+export function render(length, label = "count", maxRows = 1) {
   const names = Array.from({ length }, (_, i) => `Item ${i + 1}`);
   calls.length = 0;
   flushSync(() => root.render(
     <TruncatedRows
       ref={ref}
-      maxRows={1}
+      maxRows={maxRows}
       gap={0}
       renderTruncator={({ hiddenItemsCount }) => {
         calls.push(hiddenItemsCount);
         const first = names[length - hiddenItemsCount];
         if (label === "silent") return null;
+        if (label === "actions") {
+          if (hiddenItemsCount === length) return <button>+</button>;
+          return (
+            <>
+              <button>+</button>
+              <button>…</button>
+              <input aria-label={`Find in ${hiddenItemsCount}`} />
+            </>
+          );
+        }
         if (label === "wide") return <span style={{ width: 120 }}>+{hiddenItemsCount} more</span>;
         if (label === "jump" && hiddenItemsCount >= 10) {
           return <span>Show all {hiddenItemsCount} remaining locations</span>;

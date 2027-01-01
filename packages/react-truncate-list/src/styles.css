@@ -14,7 +14,8 @@
 }
 
 .truncated-rows > [data-row-overflow],
-.truncated-rows > .truncated-rows__control[hidden] {
+.truncated-rows > .truncated-rows__control[hidden],
+.truncated-rows__control > [hidden] {
   display: none !important;
 }
 

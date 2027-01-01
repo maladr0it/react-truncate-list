@@ -45,10 +45,11 @@ export function Cities({ names }: { names: string[] }) {
 ### Limits
 
 - `maxRows` is an optional positive integer. A short list uses only the rows it needs.
-- Set CSS `max-height` on the component via `className` or `style={{ maxHeight: 72 }}`. Use a length that computes to pixels, such as `px` or `rem`. The limit includes the control. A fixed `height` reserves space and does not set a truncation limit.
+- Set CSS `max-height` on the component via `className` or `style={{ maxHeight: 72 }}`. Use a length that computes to pixels, such as `px` or `rem`. The limit includes the control. A fixed `height` only reserves space. Rows can extend beyond it.
 - With both limits, the first one reached wins. Without either limit all items are shown.
 - `renderTruncator({ hiddenItemsCount })` is required. Like 1.x, the list renders a candidate for each possible positive count. At most one is visible. Keep each candidate lightweight and on one line. Give repeated controls unique IDs and avoid sharing a single element ref across them.
 - The browser lays out the chips first. Starting at the first overflow, the list tries the matching control and removes one more chip until the combination fits. Labels can grow or shrink at any count. A resize can select a different control without another React render.
+- Keep buttons and inputs in the same order across counts. When the visible control changes, keyboard focus follows the action at the same position, falling back to the first action if needed.
 - The control can appear alone. If no control fits, the list shows the chips that fit on their own. Return `null` for silent overflow. Render an empty state outside the list when there are no items.
 
 ### Expand and collapse

@@ -21,15 +21,23 @@ export type TruncatedRowsProps = {
   onResize?: (event: TruncatedRowsHandle) => void;
 };
 
+const focusable = "button, a[href], input:not([type=hidden]), select, textarea, [tabindex], [contenteditable]";
+
 // Let flexbox lay out the items alone, then try the real control at the
 // first overflow. Only remove another item if that control doesn't fit.
 function truncateRows(box: HTMLElement, maxRows: number) {
   const items = Array.from(box.children);
   const control = items.pop() as HTMLElement;
-  const focused = control.contains(box.ownerDocument.activeElement);
+  const previous = control.querySelector(":scope > :not([hidden])");
+  const active = box.ownerDocument.activeElement;
+  const focusIndex = active && previous?.contains(active)
+    ? Array.from(previous.querySelectorAll(focusable)).indexOf(active)
+    : -1;
+  const cap = getComputedStyle(box).maxHeight;
+  const maxHeight = cap === "none" ? Infinity : parseFloat(cap);
   control.hidden = true;
-  control.querySelector(":scope > :not([hidden])")?.setAttribute("hidden", "");
-  if (maxRows === Infinity && getComputedStyle(box).maxHeight === "none") {
+  previous?.setAttribute("hidden", "");
+  if (maxRows === Infinity && maxHeight === Infinity) {
     for (const item of items) item.removeAttribute("data-row-overflow");
     return;
   }
@@ -37,13 +45,18 @@ function truncateRows(box: HTMLElement, maxRows: number) {
   let row = 0, top = -1, lastRowTop = Infinity;
   function fits(rect: DOMRect, parent: DOMRect) {
     return rect.left >= parent.left && rect.right <= parent.right &&
-      rect.bottom <= parent.bottom && rect.top - parent.top <= lastRowTop;
+      rect.bottom - parent.top <= maxHeight && rect.top - parent.top <= lastRowTop;
   }
 
-  const limit = items.findIndex((item) => {
-    // Reveal only as far as the first overflow. A centered list can move as it grows.
-    item.removeAttribute("data-row-overflow");
-    const bounds = box.getBoundingClientRect();
+  // Reveal a few more chips at a time so big resizes don't force a layout per chip.
+  let batch = 8;
+  let bounds = box.getBoundingClientRect();
+  const limit = items.findIndex((item, i) => {
+    if (item.hasAttribute("data-row-overflow")) {
+      for (const next of items.slice(i, i + batch)) next.removeAttribute("data-row-overflow");
+      batch *= 2;
+      bounds = box.getBoundingClientRect();
+    }
     const rect = item.getBoundingClientRect();
     if (rect.top - bounds.top !== top) {
       top = rect.top - bounds.top;
@@ -63,7 +76,10 @@ function truncateRows(box: HTMLElement, maxRows: number) {
     }
     candidate.hidden = false;
     if (fits(control.getBoundingClientRect(), box.getBoundingClientRect())) {
-      if (focused) candidate.querySelector<HTMLElement>("button, a[href], [tabindex]")?.focus({ preventScroll: true });
+      if (focusIndex >= 0) {
+        const actions = candidate.querySelectorAll<HTMLElement>(focusable);
+        (actions[focusIndex] ?? actions[0])?.focus({ preventScroll: true });
+      }
       return;
     }
     candidate.hidden = true;
@@ -84,6 +100,7 @@ export const TruncatedRows = forwardRef<TruncatedRowsHandle, TruncatedRowsProps>
   }
 
   const ref = useRef<HTMLElement | null>(null);
+  const setBox = React.useCallback((box: HTMLElement | null) => { ref.current = box; }, []);
   const resize = useRef(onResize);
   const rows = useRef(maxRows);
   useLayoutEffect(() => {
@@ -131,7 +148,7 @@ export const TruncatedRows = forwardRef<TruncatedRowsHandle, TruncatedRowsProps>
   const items = React.Children.toArray(children);
   return (
     <Root
-      ref={(box: HTMLElement | null) => { ref.current = box; }}
+      ref={setBox}
       className={`truncated-rows ${className ?? ""}`}
       style={{ ...style, gap }}
     >

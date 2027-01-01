@@ -61,6 +61,38 @@ test("filtering keeps the same control focused while overflow remains", async ({
   await expect(label).toBeFocused();
 });
 
+test("refitting preserves the focused action within a custom control", async ({ page }) => {
+  await page.addStyleTag({ content: "button, input { box-sizing: border-box; width: 30px; padding: 0 }" });
+  await page.evaluate(() => globalThis.rows.render(7, "actions"));
+  const second = page.getByRole("button").nth(1);
+  await second.focus();
+  await page.evaluate(() => globalThis.rows.ref.current.truncate());
+  await expect(second).toBeFocused();
+  await page.getByRole("textbox", { name: "Find in 6" }).focus();
+  await page.locator("main").evaluate((el) => { el.style.width = "300px"; });
+  await expect(page.getByRole("textbox", { name: "Find in 5" })).toBeFocused();
+  await page.locator("main").evaluate((el) => { el.style.width = "50px"; });
+  await expect(page.getByRole("button", { name: "+" })).toBeFocused();
+});
+
+test("app display rules cannot reveal the unused controls", async ({ page }) => {
+  await page.addStyleTag({ content: "main div { display: flex }" });
+  await page.evaluate(() => globalThis.rows.render(7));
+  await expect(page.locator(".truncated-rows__control span:visible")).toHaveText(["+5"]);
+  await expect(page.locator(".chip:visible")).toHaveCount(2);
+});
+
+test("only max-height limits rows when a fixed height reserves less space", async ({ page }) => {
+  await page.addStyleTag({ content: `
+    .truncated-rows { height: 20px; max-height: 40px }
+    .chip { width: 80px; height: 20px }
+    .truncated-rows__control span { width: 30px; height: 20px }
+  ` });
+  await page.evaluate(() => globalThis.rows.render(10, "count", 3));
+  await expect(page.locator(".chip:visible")).toHaveCount(5);
+  await expect(page.locator(".truncated-rows__control span:visible")).toHaveText("+5");
+});
+
 for (const smaller of [9, 99]) {
   test(`auto-sized labels reclaim a chip when +${smaller + 1} shrinks to +${smaller}`, async ({ page }) => {
     const main = page.locator("main");
@@ -168,6 +200,15 @@ test("a ref can remeasure changed items before the first resize", async ({ page 
   await expect(page.locator(".chip:visible")).toHaveCount(3);
 });
 
+test("a chip can refit the list from a layout effect during a parent update", async ({ page }) => {
+  const label = page.locator(".truncated-rows__control span:visible");
+  await page.evaluate(() => globalThis.rows.renderChipWidth(100));
+  await expect(label).toHaveText("+10");
+  await page.evaluate(() => globalThis.rows.renderChipWidth(140));
+  await expect(label).toHaveText("+11");
+  await expect(page.locator(".chip:visible")).toHaveCount(1);
+});
+
 test("only the container resizes automatically and a saved callback uses the latest list", async ({ page }) => {
   await page.evaluate(() => globalThis.rows.renderStable("first"));
   const label = page.locator(".truncated-rows__control span:visible");
@@ -268,6 +309,27 @@ test("a long list reveals more items after widening", async ({ page }) => {
   await checkTable(page, 2, 1000, 1, 1);
   await resizeTable(page, 2000);
   await checkTable(page, 2, 1000, 27, 27);
+});
+
+test("revealing hundreds of chips batches browser layouts", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "LayoutCount is a Chromium metric");
+  await page.addStyleTag({ content: `
+    main { width: 20px }
+    .chip, .truncated-rows__control span { width: 20px; height: 20px; overflow: hidden }
+  ` });
+  await page.evaluate(() => globalThis.rows.render(500, "count", 10));
+  const chips = page.locator(".chip:visible");
+  await expect(chips).toHaveCount(9);
+
+  const session = await page.context().newCDPSession(page);
+  await session.send("Performance.enable");
+  const layouts = async () => (await session.send("Performance.getMetrics")).metrics
+    .find((metric) => metric.name === "LayoutCount").value;
+  const before = await layouts();
+  await page.locator("main").evaluate((el) => { el.style.width = "1000px"; });
+  await expect(chips).toHaveCount(500);
+  // Count layouts instead of timing a frame on a shared CI machine.
+  expect(await layouts() - before).toBeLessThan(20);
 });
 
 test("debounced cells wait for the last resize and update independently", async ({ page }) => {
