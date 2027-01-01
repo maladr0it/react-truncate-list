@@ -3,6 +3,13 @@
     "./packages/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace=sandbox"
+    "dev": "npm run dev --workspace=sandbox",
+    "build": "npm run build --workspace=react-truncate-list",
+    "lint": "eslint -c packages/react-truncate-list/eslint.config.js packages/react-truncate-list/src && eslint -c packages/sandbox/eslint.config.js packages/sandbox/src && tsc -p tests",
+    "cases": "vite --config tests/vite.config.mjs",
+    "test": "npm run lint && npm run build && node --test tests/list.test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
   }
 }

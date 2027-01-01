@@ -1,0 +1,35 @@
+.case-chip {
+  padding: 3px 10px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #fafafa;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.case-menu {
+  position: absolute;
+  padding: 8px;
+  border: 1px solid #888;
+  background: #fff;
+}
+
+.case-table {
+  table-layout: fixed;
+}
+
+.case-block {
+  box-sizing: border-box;
+  width: 80px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid #ccc;
+  background: #fafafa;
+  font: 12px/18px sans-serif;
+  text-align: center;
+}
+
+.case-capped {
+  max-height: 48px;
+}

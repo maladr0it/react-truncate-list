@@ -1,119 +1,125 @@
 # react-truncate-list
 
-Truncate a list of elements with a symbol or component of your choice.
+Show the items that fit, and a "+N" of your own for the rest.
 
-- no opinionated styles - fully customizable
-- < 1kb bundle size
-- SSR friendly
+**[Live demo](https://maladr0it.github.io/react-truncate-list/)** · [Open in StackBlitz](https://stackblitz.com/github/maladr0it/react-truncate-list?file=packages/sandbox/src/App.tsx)
 
-## Demos
-
-### 1. Interactive Sandbox
-[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/github/maladr0it/react-truncate-list?file=packages/sandbox/src/App.tsx)
-
-*Note: StackBlitz WebContainers may not work in Safari.*
-
-### 2. Static Preview
-[View Live Demo](https://maladr0it.github.io/react-truncate-list/)
-*Works in all browsers.*
-
-## Purpose
-
-Have you ever needed to make something like the design below?
-
-![img](images/use-case.png)
-
-This is surprisingly hard to accomplish, as there is no way to know ahead of time how many items can fit within the space available. This is a low-level library to give you the tools necessary to make this a breeze.
-
-## Installation
-
-1. Add the `react-truncate-list` package
+![A Skills card with two rows of chips, the last one reading +4](images/use-case.png)
 
 ```bash
 npm i react-truncate-list
 ```
 
-2. If your project targets older browsers, add the `resize-observer-polyfill` package to support the `ResizeObserver` API (https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver).
-
-```bash
-npm i resize-observer-polyfill
-```
-
-3. Import the package and its required CSS and use it 🚀
-
-```js
+```jsx
 import { TruncatedList } from "react-truncate-list";
 import "react-truncate-list/dist/styles.css";
+
+<TruncatedList
+  maxRows={2}
+  renderTruncator={({ hiddenItemsCount }) => <span className="chip">+{hiddenItemsCount}</span>}
+>
+  {skills.map((skill) => (
+    <span key={skill} className="chip">
+      {skill}
+    </span>
+  ))}
+</TruncatedList>
 ```
 
-## How to use
+The list fills the width it gets, wraps its items onto rows and fits itself again before the browser paints a new size. Limit it with `maxRows`, with a CSS height, or both. It works beside other things in a flex row, and in both text directions. About 1 kB gzipped with its CSS, and no dependencies besides React 16.8 or later.
 
-This library simply provides an unstyled `<ul>` that will render a component of your choice after the last item that fits within it before overflowing. It is up to you to provide a `max-height` or some other constraint on its dimensions so that it will experience overflow behaviour.
-
-Please see the [interactive demo](https://stackblitz.com/github/maladr0it/react-truncate-list?file=packages/sandbox/src/App.tsx) for concrete examples for how the library can be used. As this is a low-level library, it takes a little more work than you may be used to. However this will empower you to customise the list to look and behave exactly as you need.
-
-## API
-
-### Props
+## Props
 
 ```ts
-type RenderTruncatorFn = (state: { hiddenItemsCount: number }) => React.ReactNode;
-
-type OnResizeFn = (bag: { truncate: () => void }) => void;
-
-type Props = {
-  renderTruncator: RenderTruncatorFn;
-  alwaysShowTruncator?: boolean;
-  onResize?: OnResizeFn
+type TruncatedListProps = {
+  renderTruncator: (state: { hiddenItemsCount: number }) => React.ReactNode;
+  maxRows?: number | null;
+  expanded?: boolean;
   className?: string;
   style?: React.CSSProperties;
   children?: React.ReactNode;
 };
 ```
 
-### `renderTruncator`
+- **`renderTruncator`** returns what goes after the last visible item. It shows only when items are hidden, and alone if no item fits beside it. The hidden items are the last ones: `items.slice(items.length - hiddenItemsCount)`.
+- **`maxRows`** is the most rows to show. Without it, or with `null`, there is no row limit.
+- **`expanded`** shows every item. The truncator moves to the end and gets a `hiddenItemsCount` of `0`.
+- **`className`** and **`style`** go on the `<ul>`. Use them for a height limit, `gap` (`8px` by default), `padding` or `justify-content`.
+- **`children`** are the items. Each one is put in an `<li>`.
 
-A render function called to display a 'truncator' after the last item before overflowing the container.
+## Limit by height
 
+A CSS `height` or `max-height` on the list limits it too. With `maxRows` as well, whichever comes first wins. With neither, every item shows, unless one is wider than the list.
+
+```jsx
+<div style={{ height: 300 }}>
+  <TruncatedList style={{ height: "100%" }} renderTruncator={plus}>
+    {chips}
+  </TruncatedList>
+</div>
 ```
-renderTruncator={({ hiddenItemsCount }) => (
-  <span>{hiddenItemsCount} more items...</span>
-)}
+
+Use `height` if the space can change size. The list refits when its own size changes, and raising a `max-height` often leaves that size alone until the next render.
+
+## Expand and collapse
+
+```jsx
+const [expanded, setExpanded] = useState(false);
+
+<TruncatedList
+  maxRows={2}
+  expanded={expanded}
+  renderTruncator={({ hiddenItemsCount }) => (
+    <button onClick={() => setExpanded(!expanded)}>{expanded ? "Show less" : `+${hiddenItemsCount}`}</button>
+  )}
+>
+  {chips}
+</TruncatedList>
 ```
 
-### `children` (optional)
+The button keeps keyboard focus. If you limit by height, lift that limit while expanded: `style={{ maxHeight: expanded ? "none" : 64 }}`.
 
-Pass the list items as children. Each child will be automatically wrapped in an `<li>`.
+## A menu of the hidden items
 
-### `alwaysShowTruncator` (optional)
+```jsx
+const [open, setOpen] = useState(false);
 
-Always show the 'truncator', even when all items are visible. Useful for advanced use-cases such as an expanding list.
+<TruncatedList
+  maxRows={1}
+  renderTruncator={({ hiddenItemsCount }) => (
+    <div>
+      <button onClick={() => setOpen(!open)}>{hiddenItemsCount} more</button>
+      {open && <div style={{ position: "absolute" }}>{chips.slice(chips.length - hiddenItemsCount)}</div>}
+    </div>
+  )}
+>
+  {chips}
+</TruncatedList>
+```
 
-### `onResize` (optional)
+## Good to know
 
-Pass a callback for when the list resizes. You can use this to debounce the truncating effect for performance reasons, If you use this, you must manually call the provided truncate() function in your callback.
+- **Keep state beside the list, as above, not inside the truncator.** The list draws a truncator for every possible count and shows the one that fits. That lets it resize without rendering again, but it suits lists of tens or hundreds of items, not thousands.
+- **The width comes from around the list.** A parent that shrinks to its content can't grow back. In a table, use `table-layout: fixed`. If text beside the list in a flex row wraps, give it `flex: none`.
+- **Items keep their own width.** Give them `white-space: nowrap`. An item wider than the list, or taller than its height limit, is hidden with all items after it.
+- **Vertical lists** work when each item takes a full row: `.list > li { width: 100% }`. If the list is a child of a flex column, give it `min-height: 0` so it can shrink.
+- **Server-rendered HTML shows every item until React hydrates it.** If that makes the page jump, cap the height until then: `.tags:not([data-fitted]) { max-height: 28px; overflow: hidden }`. With a height limit, `overflow: hidden` is enough.
+- **A "ResizeObserver loop" notice** can appear if your page observes the height of an element around the list. The list doesn't cause one by itself, and the notice is harmless.
 
-See the `Debounced truncation` example in the [demo](https://stackblitz.com/github/maladr0it/react-truncate-list?file=packages/sandbox/src/App.tsx).
+Works in Chrome 88 (January 2021), Firefox 78 (June 2020), Safari 14.1 (April 2021) and later.
 
+## Coming from 1.x
 
-## SSR
-
-Before hydration, the list will have `overflow: auto` applied to it so that it is scrollable. Once hydrated in the client, a layout effect will fire, shortening the list and inserting the 'truncator'.
+- Import `react-truncate-list/dist/styles.css`. Fitting now depends on it.
+- Keep your `height` or `max-height`, or replace it with `maxRows`. A row that didn't wrap needs `maxRows={1}`. You can delete your flex styles.
+- Items are now 8px apart. Set `gap: 0` if yours had no gap or were spaced with margins.
+- Use `expanded` instead of `alwaysShowTruncator`.
+- Delete `onResize` and its debounce.
 
 ## Contributing
 
-### Local development environment
-
-1. Install dependencies
-
 ```bash
 npm install
+npm run dev   # the demo
+npm test      # lint, build and browser tests, needs Chrome
 ```
-
-2. Start the development server
-
-```bash
-npm run dev
-```
-
-This will start the library sandbox. Changes to the library will be reflected instantly.

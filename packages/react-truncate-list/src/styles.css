@@ -1,13 +1,30 @@
-.react-truncate-list {
+/* Defaults. :where() adds no specificity, so any class of yours wins. */
+:where(.react-truncate-list) {
+  width: 100%;
   box-sizing: border-box;
-  padding: 0;
+  gap: 8px;
   margin: 0;
+  padding: 0;
   list-style: none;
-  overflow: auto;
 }
 
-.react-truncate-list *,
-.react-truncate-list *::before,
-.react-truncate-list *::after {
-  box-sizing: inherit;
+/* The layout that fitting relies on. */
+.react-truncate-list {
+  display: flex;
+  flex-flow: row wrap;
+  align-content: flex-start;
+  min-width: 0;
+}
+
+/* As tall as its row, with the item centered in it. */
+.react-truncate-list > li {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  align-items: center;
+  margin: 0;
+}
+
+.react-truncate-list > li[hidden] {
+  display: none;
 }

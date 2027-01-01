@@ -1,75 +1,101 @@
 * {
-  box-sizing: inherit;
+  box-sizing: border-box;
 }
 
 body {
-  box-sizing: border-box;
-  font-family: sans-serif;
+  margin: 24px;
+  font:
+    14px/20px sans-serif;
 }
 
-.demo {
-  background-color: #f0f0f0;
-  padding: 16px;
+h1 {
+  margin: 0;
+  font-size: 20px;
 }
 
-.card {
-  padding: 8px;
-  border: 1px solid #f0f0f0;
-  border-radius: 4px;
-  background-color: #fff;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.07);
-}
-
-.list {
-  padding: 4px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-content: flex-start;
-  align-items: center;
-}
-
-.list.resizable {
-  width: 300px;
-  height: 72px;
-  max-height: none;
-  resize: both;
-  background-color: #fff;
-}
-
-.list.expandable {
-  width: 300px;
-  max-height: 36px;
-  background-color: #fff;
-}
-
-.list.expandable.expanded {
-  max-height: none;
-}
-
-.listItem {
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  height: 28px;
-  padding: 0 12px;
+h2 {
+  margin: 24px 0 8px;
   font-size: 14px;
+}
+
+h2 code {
+  margin-left: 8px;
+  font-weight: normal;
+  color: #666;
+}
+
+h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.box {
+  width: 420px;
+  min-width: 100px;
+  max-width: 100%;
+  padding: 12px;
+  overflow: hidden;
+  resize: horizontal;
+  border: 1px solid #ccc;
+}
+
+.box.tall {
+  height: 130px;
+  min-height: 54px;
+  resize: both;
+}
+
+.chip {
+  padding: 3px 10px;
   border: 1px solid #d9d9d9;
   border-radius: 2px;
-  color: rgba(0, 0, 0, 0.65);
-  background-color: #fafafa;
+  background: #fafafa;
+  white-space: nowrap;
 }
 
-.expandButton {
-  height: 28px;
-  font-size: 14px;
-  border: none;
-  padding: 0 4px;
-  color: #1890ff;
-  background-color: transparent;
+.link {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: #06c;
+  font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.radio-label {
-  display: block;
+.menu {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid #ccc;
+  background: #fff;
+}
+
+.recipients {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.recipients button {
+  flex: none;
+}
+
+table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+th {
+  width: 130px;
+  text-align: left;
+  font-weight: normal;
+}
+
+td,
+th {
+  padding: 4px 0;
 }
