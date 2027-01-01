@@ -63,11 +63,13 @@ export function App() {
   const [rows, setRows] = useState(2);
   const [height, setHeight] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const lessButton = useRef<HTMLButtonElement>(null);
 
   function toggle() {
+    const next = expanded ? moreButton : lessButton;
     setExpanded(!expanded);
-    requestAnimationFrame(() => button.current?.focus());
+    requestAnimationFrame(() => next.current?.focus());
   }
 
   return (
@@ -103,7 +105,7 @@ export function App() {
           style={{ maxHeight: expanded ? undefined : height || undefined }}
           renderTruncator={({ hiddenItemsCount }) =>
             !expanded && (
-              <button type="button" ref={button} aria-expanded={false} onClick={toggle}>
+              <button type="button" ref={moreButton} aria-expanded={false} onClick={toggle}>
                 +{hiddenItemsCount} more
               </button>
             )
@@ -111,7 +113,7 @@ export function App() {
         >
           {cityChips(count)}
           {expanded && (
-            <button type="button" ref={button} aria-expanded onClick={toggle}>
+            <button type="button" ref={lessButton} aria-expanded onClick={toggle}>
               Show less
             </button>
           )}

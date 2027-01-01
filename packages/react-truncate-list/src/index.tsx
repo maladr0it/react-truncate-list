@@ -1,7 +1,11 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
+import React, { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 export type TruncatorProps = {
   hiddenItemsCount: number;
+};
+
+export type TruncatedRowsHandle = {
+  truncate: () => void;
 };
 
 export type TruncatedRowsProps = {
@@ -13,10 +17,11 @@ export type TruncatedRowsProps = {
   style?: React.CSSProperties;
   renderTruncator: (props: TruncatorProps) => React.ReactNode;
   /** When supplied, call truncate() to apply the latest size, e.g. after a debounce. */
-  onResize?: (event: { truncate: () => void }) => void;
+  onResize?: (event: TruncatedRowsHandle) => void;
 };
 
 type Measure = (source: "truncate" | "resize" | "count") => void;
+type Overflow = { count: number; render: TruncatedRowsProps["renderTruncator"] };
 
 // Flexbox determines the rows. Only reveal more items when the scan reaches
 // the hidden suffix, so resizing a long list usually lays out a short prefix.
@@ -75,16 +80,10 @@ function prepareRows(box: HTMLElement, maxRows: number, gap: number) {
   };
 }
 
-export function TruncatedRows({
-  children,
-  maxRows = Infinity,
-  gap = 8,
-  as: Root = "div",
-  className,
-  style,
-  renderTruncator,
-  onResize,
-}: TruncatedRowsProps) {
+export const TruncatedRows = forwardRef<TruncatedRowsHandle, TruncatedRowsProps>(function TruncatedRows(
+  { children, maxRows = Infinity, gap = 8, as: Root = "div", className, style, renderTruncator, onResize },
+  handle,
+) {
   if (typeof renderTruncator !== "function") {
     throw new TypeError("TruncatedRows requires a renderTruncator function.");
   }
@@ -93,9 +92,13 @@ export function TruncatedRows({
   const attach = useCallback((node: HTMLElement | null) => {
     ref.current = node;
   }, []);
-  const [hidden, setHidden] = useState(0);
+  // Update the count and its renderer together after measuring. This keeps the
+  // control mounted without ever giving a new renderer the old list's count.
+  const [overflow, setOverflow] = useState<Overflow | null>(null);
+  const indicator = useMemo(() => overflow?.render({ hiddenItemsCount: overflow.count }), [overflow]);
   const refresh = useRef<Measure>(undefined);
   const truncate = useCallback(() => refresh.current?.("truncate"), []);
+  useImperativeHandle(handle, () => ({ truncate }), [truncate]);
 
   useLayoutEffect(() => {
     const box = ref.current!;
@@ -126,7 +129,12 @@ export function TruncatedRows({
         // A shorter label at the next count must not oscillate between two cutoffs.
         if (source === "count" && size.width <= last.width && size.height <= last.height) return;
       }
-      setHidden(fit(bounds, size, maxHeight, css.direction === "rtl"));
+      const count = fit(bounds, size, maxHeight, css.direction === "rtl");
+      setOverflow((prev) => {
+        if (!count) return null;
+        if (prev?.render === renderTruncator && prev.count === count) return prev;
+        return { render: renderTruncator, count };
+      });
     };
 
     refresh.current = measure;
@@ -157,15 +165,13 @@ export function TruncatedRows({
   // The first overflow mounts the real control. Account for its size before paint.
   useLayoutEffect(() => {
     refresh.current?.("count");
-  }, [hidden]);
+  }, [overflow]);
 
   const Control = Root === "ul" ? "li" : "div";
   return (
     <Root ref={attach} className={`truncated-rows ${className ?? ""}`} style={{ ...style, gap }}>
       {children}
-      <Control className="truncated-rows__control">
-        {hidden > 0 && renderTruncator({ hiddenItemsCount: hidden })}
-      </Control>
+      <Control className="truncated-rows__control">{indicator}</Control>
     </Root>
   );
-}
+});

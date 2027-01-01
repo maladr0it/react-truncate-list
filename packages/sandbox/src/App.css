@@ -116,6 +116,13 @@ button:hover {
   background: #e9eff5;
 }
 
+/* Reserve the same space for "+9 more" and "+10 more". */
+.list button,
+.more {
+  width: 7.5em;
+  text-align: center;
+}
+
 table.preview {
   margin-block: 12px;
   max-width: none;

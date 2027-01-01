@@ -21,7 +21,7 @@ Use the origin Vite prints. Development loads the library source directly. Playw
 - Change **Table width** for a repeatable case. **Run resize test** sweeps from 816px to 96px and back over 121 frames, then stops. The lists stay mounted. The table alternates left-to-right divs and right-to-left lists, using row limits, CSS height limits and both together.
 - Set **Debounce (ms)** and select **Load** to exercise `onResize` with a separate timer per cell. Try `/stress?lists=8&items=5&debounce=200`. Zero uses the default scheduling.
 
-Edit the library in `packages/react-truncate-list/src/index.tsx` and `styles.css`. The pages live in `packages/sandbox/src/App.tsx` and `Stress.tsx`. Use real browser layout in `tests/list.spec.mjs` and `tests/stress.spec.mjs`. Check visible items, the hidden count, control placement and browser errors after resizing.
+Edit the library in `packages/react-truncate-list/src/index.tsx` and `styles.css`. The pages live in `packages/sandbox/src/App.tsx` and `Stress.tsx`. Use `tests/list.spec.mjs` for the playground, `tests/stress.spec.mjs` for tables and `tests/rows.spec.mjs` for custom renderers and refs. Check visible items, the hidden count, control placement and browser errors after resizing.
 
 ## Integrate in a React app
 
@@ -34,7 +34,11 @@ export function Cities({ names }: { names: string[] }) {
     <TruncatedRows
       maxRows={2}
       gap={8}
-      renderTruncator={({ hiddenItemsCount }) => <span>+{hiddenItemsCount}</span>}
+      renderTruncator={({ hiddenItemsCount }) => (
+        <span style={{ fontFamily: "monospace", width: `${String(names.length).length + 1}ch` }}>
+          +{hiddenItemsCount}
+        </span>
+      )}
     >
       {names.map((name) => <span key={name}>{name}</span>)}
     </TruncatedRows>
@@ -47,7 +51,8 @@ export function Cities({ names }: { names: string[] }) {
 - `maxRows` is an optional positive integer. A short list uses only the rows it needs.
 - Set CSS `max-height` on the component via `className` or `style={{ maxHeight: 72 }}`. Use a length that computes to pixels, such as `px` or `rem`. The limit includes the control. A fixed `height` reserves space and does not set a truncation limit.
 - With both limits, the first one reached wins. Without either limit all items are shown.
-- `renderTruncator` is required. It receives `{ hiddenItemsCount }` and supplies a React node when items overflow. Keep it on one line. A label that shrinks as the count increases can leave space unused.
+- `renderTruncator` is required. It receives `{ hiddenItemsCount }` and supplies a React node when items overflow. Keep it on one line.
+- For a predictable cutoff, reserve enough space for the widest label. The list scans forward using the current control's size. If `+10` is wider than `+9`, it can keep one extra item hidden after a resize. The example above reserves one character for the plus sign and one for each digit in the total.
 - The control can be the only visible element. If the control itself is too large it is hidden. Render an empty state outside the list when there are no items.
 
 ### Expand and collapse
@@ -98,12 +103,34 @@ return (
 );
 ```
 
+### Remeasure items
+
+Items can have different widths. Their sizes should stay stable between measurements. If an image loads, a font changes or an item resizes internally, call `ref.current?.truncate()` after layout changes. This works before the first resize and bypasses any `onResize` delay.
+
+```tsx
+import { useRef } from "react";
+import { TruncatedRows, type TruncatedRowsHandle } from "react-truncate-list";
+
+function Photos({ urls }: { urls: string[] }) {
+  const rows = useRef<TruncatedRowsHandle>(null);
+  return (
+    <TruncatedRows ref={rows} maxRows={1} renderTruncator={({ hiddenItemsCount }) => <span>+{hiddenItemsCount}</span>}>
+      {urls.map((url) => (
+        <img key={url} src={url} alt="" height={32} onLoad={() => rows.current?.truncate()} />
+      ))}
+    </TruncatedRows>
+  );
+}
+```
+
+Repeating `truncate()` with unchanged dimensions measures the same control. It won't try alternate labels.
+
 ### Layout contract
 
 - Import the CSS once. The component owns horizontal flex wrapping, alignment and `gap` (8px by default). Set available width, padding and borders on a parent. Use nonshrinking items with no outer margins. Direction is inherited.
 - Each logical item must render one measurable element with a stable key. Wrap bare text and multi-element fragments. The default root is a div. For a semantic list, use `as="ul"` and supply li children.
 - Requires React 16.8+ and `ResizeObserver` in the browser. Server rendering emits all items. Hidden items stay mounted with state and effects intact. Reserve the `data-row-overflow` attribute for the library.
-- Changes to children or layout props trigger measurement. A single observer watches the container and control. If item content changes internally without a resize, re-render the parent with updated children.
+- Changes to children or layout props trigger measurement. A single observer watches the container and control. Individual items aren't observed.
 
 ### Migrating from TruncatedList
 
