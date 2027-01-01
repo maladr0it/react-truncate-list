@@ -1,20 +1,28 @@
 # react-truncate-list
 
-`TruncatedRows` limits wrapping React children to a maximum number of rows. Supply the required `renderTruncator` function to show a count, a button or another React element when items overflow.
+`TruncatedRows` shows the longest prefix of wrapping React items that fits with an application-supplied overflow indicator. The API below is on `main`. The published 1.x package uses `TruncatedList`.
 
-## Run the local demo
+## Run and verify
 
-Use Node.js 24 in the [repository](https://github.com/maladr0it/react-truncate-list) root. Run `npm ci` on a fresh checkout.
+Use Node.js 24 in the repository root. Run `npm ci` on a fresh checkout.
 
-```sh
-npm run playground
-```
+| Task | Command |
+| --- | --- |
+| Start Vite and open the playground | `npm run playground` |
+| Start Vite without opening a browser | `npm run dev` |
+| Lint, build and run Playwright against the production build | `npm test` |
+| Run just the stress cases after changes | `npm run build && npx playwright test tests/stress.spec.mjs` |
+| Inspect package contents without publishing | `npm run pack:check` |
 
-This opens the playground in a browser. To control the browser yourself, run `npm run dev` and open the URL Vite prints. Change the width, row limit and item count. Try both button styles, right-to-left layout and list markup.
+Use the origin Vite prints. Development loads the library source directly. Playwright uses the built package, installs headless Chromium on the first `npm test` and serves the build on port 4179.
+
+- `/` has numeric inputs for width, item count, row limit and height limit. Clear either limit to disable it. The example owns expansion and keyboard focus.
+- `/stress` renders 30 table cells with 100 chips each. Open `/stress?lists=2&items=1000` for long lists or `/stress?lists=100&items=20` for many observers. The page accepts 1–100 lists and 1–1000 items per list.
+- Change **Table width** for a repeatable case. **Run resize test** sweeps from 816px to 96px and back over 121 frames, then stops. The lists stay mounted. The table alternates left-to-right divs and right-to-left lists, using row limits, CSS height limits and both together.
+
+Edit the library in `packages/react-truncate-list/src/index.tsx` and `styles.css`. The pages live in `packages/sandbox/src/App.tsx` and `Stress.tsx`. Use real browser layout in `tests/list.spec.mjs` and `tests/stress.spec.mjs`. Check visible items, the hidden count, control placement and browser errors after resizing.
 
 ## Integrate in a React app
-
-This is the API on `main`. The published 1.x package uses the previous `TruncatedList` API. Use the workspace build to try this change before release.
 
 ```tsx
 import { TruncatedRows } from "react-truncate-list";
@@ -23,62 +31,60 @@ import "react-truncate-list/dist/styles.css";
 export function Cities({ names }: { names: string[] }) {
   return (
     <TruncatedRows
-      rows={2}
+      maxRows={2}
       gap={8}
       renderTruncator={({ hiddenItemsCount }) => <span>+{hiddenItemsCount}</span>}
     >
-      {names.map(name => <span key={name}>{name}</span>)}
+      {names.map((name) => <span key={name}>{name}</span>)}
     </TruncatedRows>
   );
 }
 ```
 
-### Custom controls
+### Limits
 
-For an interactive control, use `expanded` and `toggle` from the renderer. The library measures your control, manages expansion and keeps the control mounted across toggles.
+- `maxRows` is an optional positive integer. A short list uses only the rows it needs.
+- Set CSS `max-height` on the component via `className` or `style={{ maxHeight: 72 }}`. Use a length that computes to pixels, such as `px` or `rem`. The limit includes the control. A fixed `height` reserves space and does not set a truncation limit.
+- With both limits, the first one reached wins. Without either limit all items are shown.
+- `renderTruncator` is required. It receives `{ hiddenItemsCount }` and supplies a React node when items overflow. Keep it on one line. A label that shrinks as the count increases can leave space unused.
+- The control can be the only visible element. If the control itself is too large it is hidden. Render an empty state outside the list when there are no items.
+
+### Expand and collapse
+
+Keep expansion state in the caller. Remove both limits when expanded and append the collapse button as an ordinary child. The playground also demonstrates moving keyboard focus between buttons.
 
 ```tsx
-<TruncatedRows
-  rows={2}
-  renderTruncator={({ hiddenItemsCount, expanded, toggle }) => (
-    <button type="button" aria-expanded={expanded} onClick={toggle}>
-      {expanded ? "Show less" : `Show ${hiddenItemsCount} more`}
-    </button>
-  )}
->
-  {chips}
-</TruncatedRows>
-```
+const [expanded, setExpanded] = useState(false);
 
-- `hiddenItemsCount` is zero while expanded. The control disappears if all items fit without it.
-- Keep the control on one line. A stable width or a label that grows with the count works best. The algorithm reserves extra space if the label grows during measurement, so a label that gets shorter at a higher count may leave room unused.
+return (
+  <TruncatedRows
+    maxRows={expanded ? undefined : 2}
+    renderTruncator={({ hiddenItemsCount }) => (
+      <button type="button" aria-expanded={false} onClick={() => setExpanded(true)}>
+        Show {hiddenItemsCount} more
+      </button>
+    )}
+  >
+    {chips}
+    {expanded && (
+      <button type="button" aria-expanded onClick={() => setExpanded(false)}>Show less</button>
+    )}
+  </TruncatedRows>
+);
+```
 
 ### Layout contract
 
-- `rows` is a positive integer, default 1. `gap` is the distance between items and rows in pixels, default 8. Set the available width on a parent. One row of items uses one row of space even if more are allowed.
-- Each item should render one element with a stable key. Wrap bare text in a span. The default container is a div. For a semantic list, use `as="ul"` and supply li children. Only the control gets a library-owned wrapper.
-- Import the CSS once. The component controls flex wrapping, alignment and spacing. Use nonshrinking items with no outer margins. Apply padding and borders to an outer container. `className` and `style` target the rows container. Direction is inherited.
-- The browser measures items in order and stops at the first one that overflows. The control may be the only visible element. If it is too wide, the collapsed list can be empty.
-- Requires React 16.8+ and `ResizeObserver` in the browser. Server rendering emits all items. Hidden items remain mounted with their state and effects intact. The library reserves the `data-row-overflow` attribute to hide them.
-- Recomputes on container width, child and layout prop changes. Changes inside an individual child that leave the container width unchanged need a refresh from the parent. The component observes the container and control, with no per-item observers.
+- Import the CSS once. The component owns horizontal flex wrapping, alignment and `gap` (8px by default). Set available width, padding and borders on a parent. Use nonshrinking items with no outer margins. Direction is inherited.
+- Each logical item must render one measurable element with a stable key. Wrap bare text and multi-element fragments. The default root is a div. For a semantic list, use `as="ul"` and supply li children.
+- Requires React 16.8+ and `ResizeObserver` in the browser. Server rendering emits all items. Hidden items stay mounted with state and effects intact. Reserve the `data-row-overflow` attribute for the library.
+- Changes to children or layout props trigger measurement. A single observer watches the container and control. If item content changes internally without a resize, re-render the parent with updated children.
 
 ### Migrating from TruncatedList
 
-Use the named `TruncatedRows` export and `TruncatedRowsProps` type. Replace the old height calculation and flex styling with `rows` and `gap`. Replace `alwaysShowTruncator` and manual expansion state with `expanded` and `toggle` in your renderer. The old `onResize` callback and arbitrary layout support have been removed.
+Use the named `TruncatedRows` export and `TruncatedRowsProps` type. Keep your count renderer and the CSS import. Replace height calculations with `maxRows` or keep a CSS `max-height`. Pass spacing via `gap`. Remove selectors targeting automatic li wrappers and the old `.react-truncate-list` class. Only the control has a library-supplied wrapper.
 
-## Change and verify
-
-| Task | Path or command |
-| --- | --- |
-| Edit the component, exported `TruncatedRowsProps` or `TruncatorProps` or measurement logic | `packages/react-truncate-list/src/index.tsx` |
-| Edit the required CSS | `packages/react-truncate-list/src/styles.css` |
-| Edit the demo | `packages/sandbox/src/App.tsx` and `App.css` |
-| Add regression coverage | `tests/list.spec.mjs` |
-| Lint, build both workspaces and run SSR and Chromium tests | `npm test` |
-| Rerun a focused test after changes | `npm run build && npx playwright test -g "Right to left"` |
-| Inspect the npm package without publishing | `npm run pack:check` |
-
-Development loads library source directly. Playwright runs against the production build and installs headless Chromium on first `npm test`. Use real browser layout for resize tests. Check that visible items plus the hidden count equal the input count when the indicator fits.
+Use the expansion recipe in place of `alwaysShowTruncator`. Resizes are scheduled internally on the next animation frame. The old `onResize` callback and arbitrary layouts have been removed.
 
 ## Release policy
 

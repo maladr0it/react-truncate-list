@@ -2,13 +2,11 @@ import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 export type TruncatorProps = {
   hiddenItemsCount: number;
-  expanded: boolean;
-  toggle: () => void;
 };
 
 export type TruncatedRowsProps = {
   children?: React.ReactNode;
-  rows?: number;
+  maxRows?: number;
   gap?: number;
   as?: "div" | "ul";
   className?: string;
@@ -16,12 +14,12 @@ export type TruncatedRowsProps = {
   renderTruncator: (props: TruncatorProps) => React.ReactNode;
 };
 
-// Flexbox determines the rows. Only reveal more chips when the scan reaches
-// the hidden suffix. A short list usually needs one batch.
-function prepareRows(box: HTMLElement, rows: number, gap: number, expanded: boolean) {
+// Flexbox determines the rows. Only reveal more items when the scan reaches
+// the hidden suffix, so resizing a long list usually lays out a short prefix.
+function prepareRows(box: HTMLElement, maxRows: number, gap: number) {
   const items = Array.from(box.children);
   const control = items.pop()!;
-  let shown = expanded ? items.length : Math.min(16, items.length);
+  let shown = Math.min(16, items.length);
   items.forEach((item, i) => item.toggleAttribute("data-row-overflow", i >= shown));
 
   function show(count: number) {
@@ -29,10 +27,17 @@ function prepareRows(box: HTMLElement, rows: number, gap: number, expanded: bool
     while (shown > count) items[--shown].setAttribute("data-row-overflow", "");
   }
 
-  return (bounds: DOMRect, controlWidth: number) => {
-    const rtl = getComputedStyle(box).direction === "rtl";
+  return (bounds: DOMRect, size: DOMRect, maxHeight: number, rtl: boolean) => {
+    if (maxRows === Infinity && maxHeight === Infinity) {
+      show(items.length);
+      control.removeAttribute("data-row-overflow");
+      return 0;
+    }
+
+    const tooLarge = size.width > bounds.width || size.height > maxHeight;
     let row = 0,
       top = -Infinity,
+      bottom = 0,
       keep = 0,
       batch = 8;
     for (let i = 0; i < items.length; i++) {
@@ -48,13 +53,18 @@ function prepareRows(box: HTMLElement, rows: number, gap: number, expanded: bool
         top = y;
         row++;
       }
-      if (row > rows || r.left < bounds.left || r.right > bounds.right) {
-        if (!expanded) show(keep);
-        control.toggleAttribute("data-row-overflow", !expanded && controlWidth > bounds.width);
+      bottom = Math.max(bottom, r.bottom - bounds.top);
+      if (row > maxRows || bottom > maxHeight || r.left < bounds.left || r.right > bounds.right) {
+        show(keep);
+        control.toggleAttribute("data-row-overflow", tooLarge);
         return items.length - keep;
       }
+
+      // The control can sit beside this item or start the next row.
       const space = rtl ? r.left - bounds.left : bounds.right - r.right;
-      if (row < rows || !controlWidth || space >= gap + controlWidth) keep = i + 1;
+      const beside = space >= gap + size.width && y + size.height <= maxHeight;
+      const below = row < maxRows && bottom + gap + size.height <= maxHeight;
+      if (!size.width || tooLarge || beside || below) keep = i + 1;
     }
     control.removeAttribute("data-row-overflow");
     return 0;
@@ -63,7 +73,7 @@ function prepareRows(box: HTMLElement, rows: number, gap: number, expanded: bool
 
 export function TruncatedRows({
   children,
-  rows = 1,
+  maxRows = Infinity,
   gap = 8,
   as: Root = "div",
   className,
@@ -79,38 +89,58 @@ export function TruncatedRows({
     ref.current = node;
   }, []);
   const [hidden, setHidden] = useState(0);
-  const [expanded, setExpanded] = useState(false);
-  const toggle = useCallback(() => setExpanded((value) => !value), []);
   const refresh = useRef<() => void>(undefined);
 
   useLayoutEffect(() => {
     const box = ref.current!;
     const control = box.lastElementChild!;
-    const fit = prepareRows(box, rows, gap, expanded);
+    const fit = prepareRows(box, maxRows, gap);
     let width = -1,
-      controlWidth = 0;
+      heightLimit = Infinity;
+    let previous: DOMRect | undefined;
+
     function measure(countChanged = false) {
+      const css = getComputedStyle(box);
+      const maxHeight = css.maxHeight.endsWith("px") ? parseFloat(css.maxHeight) : Infinity;
       const bounds = box.getBoundingClientRect();
-      const needed = control.getBoundingClientRect().width;
-      const delta = needed - controlWidth;
-      controlWidth = needed;
-      // A shorter label at the next count must not oscillate between two
-      // cutoffs. Independent resizes of the control can grow or shrink it.
-      if (bounds.width === width && (!needed || !delta || (countChanged && delta < 0))) return;
+      const size = control.getBoundingClientRect();
+      const last = previous;
+      previous = size;
+      if (last && bounds.width === width && maxHeight === heightLimit) {
+        if (!size.width || (size.width === last.width && size.height === last.height)) return;
+        // A shorter label at the next count must not oscillate between two cutoffs.
+        if (countChanged && size.width <= last.width && size.height <= last.height) return;
+      }
       width = bounds.width;
-      const count = fit(bounds, controlWidth);
-      setHidden(count);
-      if (!count) setExpanded(false);
+      heightLimit = maxHeight;
+      setHidden(fit(bounds, size, maxHeight, css.direction === "rtl"));
     }
+
     refresh.current = () => measure(true);
     measure();
-    const observer = new ResizeObserver(() => measure());
+    // Changing the visible prefix can resize the observed box. Write outside
+    // ResizeObserver delivery to avoid a feedback loop in wrapping table cells.
+    let frame = 0;
+    function schedule() {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
+    }
+    const observer = new ResizeObserver(schedule);
     observer.observe(box);
     observer.observe(control);
-    return () => observer.disconnect();
-  }, [Root, rows, gap, children, expanded, className, style, renderTruncator]);
+    // A media query can raise max-height without resizing the collapsed box.
+    window.addEventListener("resize", schedule);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", schedule);
+      cancelAnimationFrame(frame);
+    };
+  }, [Root, maxRows, gap, children, className, style, renderTruncator]);
 
-  // The first overflow mounts the real control. Account for its width before paint.
+  // The first overflow mounts the real control. Account for its size before paint.
   useLayoutEffect(() => {
     refresh.current?.();
   }, [hidden]);
@@ -120,7 +150,7 @@ export function TruncatedRows({
     <Root ref={attach} className={`truncated-rows ${className ?? ""}`} style={{ ...style, gap }}>
       {children}
       <Control className="truncated-rows__control">
-        {hidden > 0 && renderTruncator({ hiddenItemsCount: expanded ? 0 : hidden, expanded, toggle })}
+        {hidden > 0 && renderTruncator({ hiddenItemsCount: hidden })}
       </Control>
     </Root>
   );
