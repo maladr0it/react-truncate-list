@@ -76,6 +76,19 @@ input[type="number"] {
   padding: 7px 0;
 }
 
+.stress-inputs .slider {
+  max-width: none;
+}
+
+.stress-inputs button {
+  min-width: 128px;
+}
+
+.stress-inputs output {
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+}
+
 button {
   cursor: pointer;
   border-color: transparent;

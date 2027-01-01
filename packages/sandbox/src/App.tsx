@@ -1,35 +1,10 @@
 import { memo, useRef, useState } from "react";
 import { TruncatedRows } from "react-truncate-list";
+import { Slider } from "./Slider";
 import { useDebouncedResize } from "./useDebouncedResize";
 
 const cities = ["Tokyo", "Lisbon", "New York", "Cairo", "Berlin", "Seoul", "Lima", "Kyoto", "Paris", "Vienna"];
 const delay = 300;
-
-type SliderProps = {
-  label: string;
-  min?: number;
-  max: number;
-  value: number;
-  text?: string;
-  onChange: (value: number) => void;
-};
-
-function Slider({ label, min = 0, max, value, text, onChange }: SliderProps) {
-  return (
-    <label className="slider">
-      {label}
-      <span aria-hidden="true">{text ?? value}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        value={value}
-        aria-valuetext={text}
-        onChange={(e) => onChange(e.currentTarget.valueAsNumber)}
-      />
-    </label>
-  );
-}
 
 function cityChips(count: number) {
   return Array.from({ length: count }, (_, i) => (

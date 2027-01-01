@@ -124,6 +124,39 @@ for (const items of [13, 103]) {
   });
 }
 
+test("manual sliders update the mounted table and preserve the case on reload", async ({ page }) => {
+  await page.goto("/stress?lists=2&items=13");
+  const slider = (name) => page.getByRole("slider", { name, exact: true });
+  const width = slider("Table width");
+  const chip = await page.locator(".chip").first().elementHandle();
+  await slider("Lists").fill("4");
+  await slider("Items per list").fill("6");
+  await expect(page.locator("output")).toHaveText("24 items");
+  await expect(page.locator(".mixed .chip")).toHaveCount(24);
+  await page.getByRole("combobox", { name: "Layout" }).selectOption("uniform");
+  const track = await width.boundingBox();
+  const y = track.y + track.height / 2;
+  await page.mouse.move(track.x + track.width * 0.21, y);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width * 0.1, y, { steps: 5 });
+  const dragged = Number(await width.inputValue());
+  expect(dragged).toBeLessThan(300);
+  await expect(page.locator("table")).toHaveCSS("width", dragged + "px");
+  await page.mouse.up();
+  await width.fill("130");
+  await width.press("ArrowRight");
+  await expect(width).toHaveAttribute("aria-valuetext", "131px");
+  await checkTable(page, 4, 6, 1, 2);
+  await slider("Debounce").fill("200");
+  await expect(slider("Debounce")).toHaveAttribute("aria-valuetext", "200 ms");
+  expect(await chip.evaluate((el) => el.isConnected)).toBe(true);
+  await expect(page).toHaveURL(/layout=uniform&lists=4&items=6&debounce=200&width=131$/);
+  await page.reload();
+  await expect(width).toHaveValue("131");
+  await expect(slider("Debounce")).toHaveValue("200");
+  await checkTable(page, 4, 6, 1, 2);
+});
+
 test("resizing table cells respects both directions and both limits without observer errors", async ({ page }) => {
   await page.goto("/stress?layout=uniform&lists=8&items=6");
   await expect(page.locator("td[dir=rtl] > ul > li.chip")).toHaveCount(24);
@@ -188,7 +221,9 @@ test("the stress page finishes a resize sweep and settles", async ({ page }) => 
   const run = page.getByRole("button", { name: "Run resize test" });
   await run.click();
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Table width" })).toBeDisabled();
   await expect(run).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("slider", { name: "Table width" })).toBeEnabled();
   await expect(page.getByLabel("Table width")).toHaveValue("816");
   await checkMixedTable(page, 100);
 });
