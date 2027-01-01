@@ -38,13 +38,13 @@ export function App() {
   const [rows, setRows] = useState(2);
   const [height, setHeight] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  const moreButton = useRef<HTMLButtonElement>(null);
-  const lessButton = useRef<HTMLButtonElement>(null);
+  const preview = useRef<HTMLDivElement>(null);
 
   function toggle() {
-    const next = expanded ? moreButton : lessButton;
     setExpanded(!expanded);
-    requestAnimationFrame(() => next.current?.focus());
+    requestAnimationFrame(() => {
+      preview.current?.querySelector<HTMLButtonElement>("button:not([hidden] button)")?.focus();
+    });
   }
 
   return (
@@ -73,14 +73,14 @@ export function App() {
       </div>
 
       <h2>Expand and collapse</h2>
-      <div className="preview" style={{ width }}>
+      <div className="preview" ref={preview} style={{ width }}>
         <TruncatedRows
           className="list"
           maxRows={expanded ? undefined : rows || undefined}
           style={{ maxHeight: expanded ? undefined : height || undefined }}
           renderTruncator={({ hiddenItemsCount }) =>
             !expanded && (
-              <button type="button" ref={moreButton} aria-expanded={false} onClick={toggle}>
+              <button type="button" aria-expanded={false} onClick={toggle}>
                 +{hiddenItemsCount} more
               </button>
             )
@@ -88,7 +88,7 @@ export function App() {
         >
           {cityChips(count)}
           {expanded && (
-            <button type="button" ref={lessButton} aria-expanded onClick={toggle}>
+            <button type="button" aria-expanded onClick={toggle}>
               Show less
             </button>
           )}

@@ -1,4 +1,4 @@
-import React, { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import React, { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from "react";
 
 export type TruncatorProps = {
   hiddenItemsCount: number;
@@ -21,63 +21,59 @@ export type TruncatedRowsProps = {
   onResize?: (event: TruncatedRowsHandle) => void;
 };
 
-// Flexbox determines the rows. Cache the space after each chip so growing
-// the label never requires another pass over the list.
-function prepareRows(box: HTMLElement, maxRows: number, gap: number) {
+// Let flexbox lay out the items alone, then try the real control at the
+// first overflow. Only remove another item if that control doesn't fit.
+function truncateRows(box: HTMLElement, maxRows: number) {
   const items = Array.from(box.children);
-  items.pop(); // The last element is the control.
-  let shown = Math.min(items.length, 16);
-  items.forEach((item, i) => item.toggleAttribute("data-row-overflow", i >= shown));
-
-  function show(count: number) {
-    while (shown < count) items[shown++].removeAttribute("data-row-overflow");
-    while (shown > count) items[--shown].setAttribute("data-row-overflow", "");
+  const control = items.pop() as HTMLElement;
+  const focused = control.contains(box.ownerDocument.activeElement);
+  control.hidden = true;
+  control.querySelector(":scope > :not([hidden])")?.setAttribute("hidden", "");
+  if (maxRows === Infinity && getComputedStyle(box).maxHeight === "none") {
+    for (const item of items) item.removeAttribute("data-row-overflow");
+    return;
   }
 
-  return (bounds: DOMRect, height: number, rtl: boolean) => {
-    if (maxRows === Infinity && height === Infinity) {
-      show(items.length);
+  let row = 0, top = -1, lastRowTop = Infinity;
+  function fits(rect: DOMRect, parent: DOMRect) {
+    return rect.left >= parent.left && rect.right <= parent.right &&
+      rect.bottom <= parent.bottom && rect.top - parent.top <= lastRowTop;
+  }
+
+  const limit = items.findIndex((item) => {
+    // Reveal only as far as the first overflow. A centered list can move as it grows.
+    item.removeAttribute("data-row-overflow");
+    const bounds = box.getBoundingClientRect();
+    const rect = item.getBoundingClientRect();
+    if (rect.top - bounds.top !== top) {
+      top = rect.top - bounds.top;
+      if (++row === maxRows) lastRowTop = top;
+    }
+    return !fits(rect, bounds);
+  });
+  if (limit === -1) return;
+
+  for (let i = limit; i < items.length; i++) items[i].toggleAttribute("data-row-overflow", true);
+  control.hidden = false;
+  for (let i = limit; i >= 0; i--) {
+    const candidate = control.children[i] as HTMLElement;
+    if (!candidate.hasChildNodes()) {
+      control.hidden = true;
       return;
     }
-
-    const slots: { space: number; beside: number; below: number }[] = [];
-    let row = 0, top = -Infinity, bottom = 0;
-    for (let i = 0; i < items.length; i++) {
-      if (i === shown) {
-        // Reveal just the next batch. A centered box can move as it grows.
-        show(Math.min(items.length, i * 2 + 8));
-        bounds = box.getBoundingClientRect();
-      }
-      const r = items[i].getBoundingClientRect();
-      const y = r.top - bounds.top;
-      if (y !== top) row++;
-      top = y;
-      bottom = Math.max(bottom, r.bottom - bounds.top);
-      if (row > maxRows || bottom > height || r.left < bounds.left || r.right > bounds.right) break;
-      slots.push({
-        space: (rtl ? r.left - bounds.left : bounds.right - r.right) - gap,
-        beside: height - top,
-        below: row < maxRows ? height - bottom - gap : -1,
-      });
+    candidate.hidden = false;
+    if (fits(control.getBoundingClientRect(), box.getBoundingClientRect())) {
+      if (focused) candidate.querySelector<HTMLElement>("button, a[href], [tabindex]")?.focus({ preventScroll: true });
+      return;
     }
+    candidate.hidden = true;
+    if (i) items[i - 1].setAttribute("data-row-overflow", "");
+  }
 
-    show(slots.length);
-    if (slots.length === items.length) return;
-    const minimum = items.length - shown;
-    function place(size: DOMRect) {
-      if (size.width > bounds.width || size.height > height) return null;
-      while (shown && size.width) {
-        const slot = slots[shown - 1];
-        if ((size.width <= slot.space && size.height <= slot.beside) || size.height <= slot.below) break;
-        show(shown - 1);
-      }
-      return items.length - shown;
-    }
-    return { minimum, place, restore: () => show(slots.length) };
-  };
+  // Even the control alone is too large. Keep the items that fit without it.
+  control.hidden = true;
+  for (let i = 0; i < limit; i++) items[i].removeAttribute("data-row-overflow");
 }
-
-type Label = { node: React.ReactNode; check?: () => void };
 
 export const TruncatedRows = forwardRef<TruncatedRowsHandle, TruncatedRowsProps>(function TruncatedRows(
   { children, maxRows = Infinity, gap = 8, as: Root = "div", className, style, renderTruncator, onResize },
@@ -88,100 +84,63 @@ export const TruncatedRows = forwardRef<TruncatedRowsHandle, TruncatedRowsProps>
   }
 
   const ref = useRef<HTMLElement | null>(null);
-  const refresh = useRef<() => void>(undefined);
   const resize = useRef(onResize);
+  const rows = useRef(maxRows);
   useLayoutEffect(() => {
     resize.current = onResize;
-  }, [onResize]);
-  useImperativeHandle(handle, () => ({ truncate: () => refresh.current?.() }), []);
+    rows.current = maxRows;
+  }, [onResize, maxRows]);
 
-  // Keep the rendered node until the next count is known. A new renderer
-  // never sees the previous list's count, and the control retains focus.
-  const [label, setLabel] = useState<Label | null>(null);
+  const truncate = React.useCallback(() => {
+    if (ref.current) truncateRows(ref.current, rows.current);
+  }, []);
+  useImperativeHandle(handle, () => ({ truncate }), [truncate]);
 
   useLayoutEffect(() => {
     const box = ref.current!;
-    const control = box.lastElementChild!;
-    let scan: ReturnType<typeof prepareRows>;
-    let width = -1, height = Infinity, revision = 0, displayed = 0;
-
-    function fit(force: boolean) {
-      if (force) scan = prepareRows(box, maxRows, gap);
-      const css = getComputedStyle(box);
-      const limit = css.maxHeight.endsWith("px") ? parseFloat(css.maxHeight) : Infinity;
-      const bounds = box.getBoundingClientRect();
-      // Ignore changes to the list's own height as rows are hidden or revealed.
-      if (!force && width === bounds.width && height === limit) return;
-      width = bounds.width;
-      height = limit;
-      if (!force && resize.current) return resize.current({ truncate });
-
-      const id = ++revision;
-      const layout = scan(bounds, height, css.direction === "rtl");
-      if (!layout) {
-        displayed = 0;
-        return setLabel(null);
-      }
-
-      control.removeAttribute("data-row-overflow");
-      // Start at the chips-only count so a shrinking label can reclaim space.
-      // Bound the retries for renderers that grow by a chip on every check.
-      const tryCount = (count: number, remaining: number): void => {
-        const check = () => {
-          if (id !== revision) return;
-          displayed = count;
-          const next = layout.place(control.getBoundingClientRect());
-          if (next === count) return;
-          if (next !== null && remaining > 1) return tryCount(next, remaining - 1);
-          layout.restore();
-          control.setAttribute("data-row-overflow", "");
-          if (count !== layout.minimum) {
-            displayed = layout.minimum;
-            setLabel({ node: renderTruncator({ hiddenItemsCount: displayed }) });
-          }
-        };
-        if (count === displayed) check();
-        else setLabel({ node: renderTruncator({ hiddenItemsCount: count }), check });
-      };
-      tryCount(layout.minimum, 8);
-    }
-
-    const truncate = () => refresh.current?.();
-    refresh.current = () => fit(true);
     truncate();
-
-    // A media query can raise max-height without resizing the collapsed box.
+    let width = box.getBoundingClientRect().width;
+    let height = getComputedStyle(box).maxHeight;
     let frame = 0;
-    function schedule() {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        fit(false);
-      });
+
+    function measure() {
+      const next = box.getBoundingClientRect().width;
+      const cap = getComputedStyle(box).maxHeight;
+      if (width === next && height === cap) return;
+      width = next;
+      height = cap;
+      // Fit before paint, but ignore the height change caused by the fit.
+      observer.unobserve(box);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => observer.observe(box));
+      if (resize.current) resize.current({ truncate });
+      else truncate();
     }
-    const observer = new ResizeObserver(schedule);
+
+    const observer = new ResizeObserver(measure);
     observer.observe(box);
-    window.addEventListener("resize", schedule);
+    window.addEventListener("resize", measure);
     return () => {
-      revision++;
-      refresh.current = undefined;
       observer.disconnect();
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("resize", measure);
       cancelAnimationFrame(frame);
     };
-  }, [Root, maxRows, gap, children, className, style, renderTruncator]);
-
-  useLayoutEffect(() => label?.check?.(), [label]);
+  }, [Root, children, maxRows, gap, className, style, renderTruncator, truncate]);
 
   const Control = Root === "ul" ? "li" : "div";
+  const items = React.Children.toArray(children);
   return (
     <Root
       ref={(box: HTMLElement | null) => { ref.current = box; }}
       className={`truncated-rows ${className ?? ""}`}
       style={{ ...style, gap }}
     >
-      {children}
-      <Control className="truncated-rows__control">{label?.node}</Control>
+      {items}
+      <Control className="truncated-rows__control" hidden>
+        {items.map((_, i) => (
+          <div key={i} hidden>{renderTruncator({ hiddenItemsCount: items.length - i })}</div>
+        ))}
+      </Control>
     </Root>
   );
 });

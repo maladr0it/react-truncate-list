@@ -27,7 +27,7 @@ async function checkExamples(page, items) {
     list.after(probe);
     const chips = list.querySelectorAll(".chip");
     const control = list.lastElementChild.cloneNode(false);
-    control.removeAttribute("data-row-overflow");
+    control.hidden = false;
     const label = control.appendChild(list.ownerDocument.createElement("span"));
     label.className = "count";
     label.dir = "ltr";
@@ -122,7 +122,7 @@ test("manual sliders keep each example mounted and save the settings", async ({ 
   const oversized = page.locator("section").filter({ hasText: "Oversized first item" });
   await width.fill("479");
   await expect(oversized.locator(".chip:visible")).toHaveCount(0);
-  await expect(oversized.locator(".count")).toHaveText("+13");
+  await expect(oversized.locator(".count:visible")).toHaveText("+13");
   await width.press("ArrowRight");
   await expect(width).toHaveAttribute("aria-valuetext", "480px");
   await expect(oversized.locator(".chip").first()).toBeVisible();
@@ -147,11 +147,71 @@ test("max width caps each example without forcing a narrow page to scroll sidewa
   expect(await page.locator(".preview").evaluateAll((boxes) => boxes.every((box) => box.clientWidth === 210))).toBe(true);
 });
 
-test("the stress page finishes a resize sweep and settles", async ({ page }) => {
+// A normal animation frame callback runs before layout. Resize a separate marker
+// each frame so our observer samples after the library's observer and before paint.
+async function watchFrames(page) {
+  await page.evaluate((limits) => {
+    const doc = globalThis.document;
+    const boxes = [...doc.querySelectorAll(".preview > .truncated-rows")];
+    const marker = doc.body.appendChild(doc.createElement("div"));
+    marker.style.cssText = "position:fixed;top:0;left:0;height:0;visibility:hidden";
+    const widths = new Set();
+    let failure;
+    const observer = new globalThis.ResizeObserver(() => {
+      widths.add(boxes[0].clientWidth);
+      for (const [i, box] of boxes.entries()) {
+        const bounds = box.getBoundingClientRect();
+        const visible = [...box.children].filter((el) => el.getClientRects().length);
+        const rects = visible.map((el) => el.getBoundingClientRect());
+        const rows = new Set(rects.map((r) => r.top)).size;
+        const outside = rects.some((r) => r.left < bounds.left || r.right > bounds.right || r.bottom > bounds.bottom);
+        const label = visible.includes(box.lastElementChild) ? box.lastElementChild.innerText : "";
+        const hidden = box.childElementCount - visible.length;
+        if (outside || rows > limits[i] || (label && Number(label.match(/\d+/)?.[0]) !== hidden)) {
+          failure ??= { example: i, width: bounds.width, rows, outside, label, hidden };
+        }
+      }
+    });
+    observer.observe(marker);
+    let frame;
+    function tick() {
+      marker.style.width = marker.style.width === "1px" ? "2px" : "1px";
+      frame = globalThis.requestAnimationFrame(tick);
+    }
+    tick();
+    globalThis.stopWatching = () => {
+      globalThis.cancelAnimationFrame(frame);
+      observer.disconnect();
+      marker.remove();
+      return { widths: widths.size, failure };
+    };
+  }, stressCases.map(({ maxRows }) => maxRows ?? Infinity));
+}
+
+test("a live drag keeps the label and chips together before every paint", async ({ page }) => {
+  await page.goto("/stress?items=46&width=385");
+  await expect(page.locator(".chip")).toHaveCount(276);
+  const track = await page.getByRole("slider", { name: "Max width" }).boundingBox();
+  await watchFrames(page);
+  const y = track.y + track.height / 2;
+  await page.mouse.move(track.x + track.width * 0.385, y);
+  await page.mouse.down();
+  for (const fraction of [0.18, 0.55, 0.34]) {
+    await page.mouse.move(track.x + track.width * fraction, y, { steps: 18 });
+  }
+  await page.mouse.up();
+  const { widths, failure } = await page.evaluate(() => globalThis.stopWatching());
+  expect(widths).toBeGreaterThan(10);
+  expect(failure).toBeUndefined();
+  await checkExamples(page, 46);
+});
+
+test("the stress page stays within its limits throughout a 3,000-chip sweep", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Stress test" }).click();
   await page.getByRole("slider", { name: "Items" }).fill("500");
   await expect(page.locator(".chip")).toHaveCount(3000);
+  await watchFrames(page);
   const run = page.getByRole("button", { name: "Run resize test" });
   await run.click();
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
@@ -159,5 +219,8 @@ test("the stress page finishes a resize sweep and settles", async ({ page }) => 
   await expect(run).toBeVisible({ timeout: 20000 });
   await expect(page.getByRole("slider", { name: "Max width" })).toBeEnabled();
   await expect(page.getByLabel("Max width")).toHaveValue("816");
+  const { widths, failure } = await page.evaluate(() => globalThis.stopWatching());
+  expect(widths).toBeGreaterThan(10);
+  expect(failure).toBeUndefined();
   await checkExamples(page, 500);
 });

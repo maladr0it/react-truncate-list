@@ -26,15 +26,17 @@ test.beforeEach(async ({ page }) => {
 
 test("filtering never passes the previous list's hidden count to the new renderer", async ({ page }) => {
   const render = (length) => page.evaluate((n) => globalThis.rows.render(n), length);
-  const label = page.locator(".truncated-rows__control span");
+  const label = page.locator(".truncated-rows__control span:visible");
   await render(11);
   await expect(label).toHaveText("+9");
-  expect(await render(2)).toEqual([]);
+  expect(await render(2)).toEqual([2, 1]);
+  await expect(label).toHaveCount(0);
   await expect(page.locator(".chip:visible")).toHaveCount(2);
   await render(11);
   expect(await render(0)).toEqual([]);
   await render(11);
-  expect([...new Set(await render(4))]).toEqual([2]);
+  expect(await render(4)).toEqual([4, 3, 2, 1]);
+  await expect(label).toHaveText("+2");
   await expect(label).toHaveAttribute("title", "ITEM 3");
 });
 
@@ -52,7 +54,7 @@ test("keyed chips retain their state when hidden and when a sibling is filtered 
 
 test("filtering keeps the same control focused while overflow remains", async ({ page }) => {
   await page.evaluate(() => globalThis.rows.render(11));
-  const label = page.locator(".truncated-rows__control span");
+  const label = page.locator(".truncated-rows__control span:visible");
   await label.focus();
   await page.evaluate(() => globalThis.rows.render(6));
   await expect(label).toHaveText("+4");
@@ -62,7 +64,7 @@ test("filtering keeps the same control focused while overflow remains", async ({
 for (const smaller of [9, 99]) {
   test(`auto-sized labels reclaim a chip when +${smaller + 1} shrinks to +${smaller}`, async ({ page }) => {
     const main = page.locator("main");
-    const label = page.locator(".truncated-rows__control span");
+    const label = page.locator(".truncated-rows__control span:visible");
     const chips = page.locator(".chip:visible");
     const digits = String(smaller).length;
     const resize = async (chars, count) => {
@@ -91,14 +93,14 @@ test("a label can gain a digit while displacing narrow chips", async ({ page }) 
   // needs another character, so eight chips and +11 fit on the row.
   await page.evaluate(() => globalThis.rows.render(19));
   await expect(page.locator(".chip:visible")).toHaveCount(8);
-  await expect(page.locator(".truncated-rows__control span")).toHaveText("+11");
+  await expect(page.locator(".truncated-rows__control span:visible")).toHaveText("+11");
   await expect(page.locator("main")).toHaveCSS("height", "24px");
 });
 
 test("a two-character count can turn into a sentence and back on the same row", async ({ page }) => {
   await page.addStyleTag({ content: "main { width: 38.5ch } .chip { width: 3ch }" });
   await page.evaluate(() => globalThis.rows.render(21, "jump"));
-  const label = page.locator(".truncated-rows__control span");
+  const label = page.locator(".truncated-rows__control span:visible");
   const chips = page.locator(".chip:visible");
   await expect(label).toHaveText("+9");
   await expect(chips).toHaveCount(12);
@@ -124,18 +126,30 @@ test("switching to a smaller or silent renderer frees space without a resize", a
   await expect(page.locator(".truncated-rows__control")).toBeHidden();
 });
 
-test("a label that grows by one chip at every step cannot exhaust React's update limit", async ({ page }) => {
+test("no visible label when every candidate is one chip too wide", async ({ page }) => {
   await page.addStyleTag({ content: "main { width: 792px } .chip { width: 8px }" });
   const calls = await page.evaluate(() => globalThis.rows.render(100, "growing"));
-  expect(calls.length).toBeLessThan(12);
+  expect(calls).toHaveLength(100);
   await expect(page.locator(".chip:visible")).toHaveCount(99);
   await expect(page.locator(".truncated-rows__control")).toBeHidden();
+});
+
+test("a shorter label at a larger count fits even after nine oversized labels", async ({ page }) => {
+  await page.addStyleTag({ content: "main { width: 160px } .chip { width: 10px }" });
+  await page.evaluate(() => globalThis.rows.render(20, "shrinking"));
+  // Sixteen fit alone. Counts 4 through 12 are too wide even on an empty row.
+  await expect(page.locator(".chip:visible")).toHaveCount(7);
+  await expect(page.locator(".truncated-rows__control span:visible")).toHaveText("+13");
+  await page.evaluate(() => { globalThis.rows.calls.length = 0; });
+  await page.locator("main").evaluate((el) => { el.style.width = "90px"; });
+  await expect(page.locator(".truncated-rows__control span:visible")).toHaveText("+15");
+  expect(await page.evaluate(() => globalThis.rows.calls)).toEqual([]);
 });
 
 test("a fixed-width label keeps its reserved space across the digit boundary", async ({ page }) => {
   await page.addStyleTag({ content: ".truncated-rows__control span { width: 3ch }" });
   await page.evaluate(() => globalThis.rows.render(11));
-  const label = page.locator(".truncated-rows__control span");
+  const label = page.locator(".truncated-rows__control span:visible");
   const main = page.locator("main");
   for (const [width, count] of [[224, 10], [230, 9], [210, 10], [230, 9], [224, 10]]) {
     await main.evaluate((el, w) => { el.style.width = w + "px"; }, width);
@@ -146,7 +160,7 @@ test("a fixed-width label keeps its reserved space across the digit boundary", a
 
 test("a ref can remeasure changed items before the first resize", async ({ page }) => {
   await page.evaluate(() => globalThis.rows.render(11));
-  const label = page.locator(".truncated-rows__control span");
+  const label = page.locator(".truncated-rows__control span:visible");
   await expect(label).toHaveText("+9");
   await page.addStyleTag({ content: ".chip { width: 70px }" });
   await page.evaluate(() => globalThis.rows.ref.current.truncate());
@@ -156,7 +170,7 @@ test("a ref can remeasure changed items before the first resize", async ({ page 
 
 test("only the container resizes automatically and a saved callback uses the latest list", async ({ page }) => {
   await page.evaluate(() => globalThis.rows.renderStable("first"));
-  const label = page.locator(".truncated-rows__control span");
+  const label = page.locator(".truncated-rows__control span:visible");
   await expect(label).toHaveText("+9");
   await page.addStyleTag({ content: ".truncated-rows__control span { width: 90px }" });
   // Wait for resize delivery and the scheduled frame before checking for unwanted fits.
@@ -219,7 +233,7 @@ async function checkTable(page, lists, items, oneRow, twoRows) {
           });
           return [
             shown.filter((el) => el.matches(".chip")).length,
-            box.querySelector(".count")?.textContent ?? "",
+            box.lastElementChild.hidden ? "" : box.lastElementChild.innerText,
             inside,
           ];
         }),
@@ -248,7 +262,7 @@ test("resizing table cells respects both directions and both limits without obse
   }
 });
 
-test("a long list reveals multiple batches after widening", async ({ page }) => {
+test("a long list reveals more items after widening", async ({ page }) => {
   await mountTable(page, { lists: 2, items: 1000 });
   await resizeTable(page, 130);
   await checkTable(page, 2, 1000, 1, 1);
@@ -270,7 +284,7 @@ test("debounced cells wait for the last resize and update independently", async 
   await resize(320);
   await resize(130);
   // The first deadline has passed, but the second resize reset every timer.
-  await expect(page.locator(".count")).toHaveCount(0);
+  await expect(page.locator(".count:visible")).toHaveCount(0);
   await page.clock.runFor(125);
   await checkTable(page, 8, 5, 1, 2);
 
@@ -279,7 +293,7 @@ test("debounced cells wait for the last resize and update independently", async 
   await resize(320);
   await page.addStyleTag({ content: ".chip { width: 36px !important }" });
   await resize(130);
-  await expect(page.locator(".count")).toHaveCount(8);
+  await expect(page.locator(".count:visible")).toHaveCount(8);
   await page.clock.runFor(125);
   await checkTable(page, 8, 5, 1, 5);
 });

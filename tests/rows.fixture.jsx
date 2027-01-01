@@ -61,6 +61,9 @@ export function render(length, label = "count") {
           return <span>Show all {hiddenItemsCount} remaining locations</span>;
         }
         if (label === "growing") return <span style={{ width: hiddenItemsCount * 8 }}>+{hiddenItemsCount}</span>;
+        if (label === "shrinking") {
+          return <span style={{ width: hiddenItemsCount < 13 ? 200 : 32 }}>+{hiddenItemsCount}</span>;
+        }
         return <span tabIndex={0} title={first.toUpperCase()}>+{hiddenItemsCount}</span>;
       }}
     >

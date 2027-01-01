@@ -47,10 +47,9 @@ export function Cities({ names }: { names: string[] }) {
 - `maxRows` is an optional positive integer. A short list uses only the rows it needs.
 - Set CSS `max-height` on the component via `className` or `style={{ maxHeight: 72 }}`. Use a length that computes to pixels, such as `px` or `rem`. The limit includes the control. A fixed `height` reserves space and does not set a truncation limit.
 - With both limits, the first one reached wins. Without either limit all items are shown.
-- `renderTruncator` is required. It receives `{ hiddenItemsCount }` and supplies a React node when items overflow. Keep it on one line.
-- Labels like `+9` and `+10 more` can size to their text. Each fit starts with the items alone, then measures the actual control for the resulting hidden count. The renderer may run for more than one count before paint. Keep it pure.
-- For the most items to fit, keep the control the same size or let it grow as the count increases. If a larger count produces a smaller control, the list can hide extra items. If the label still needs more room after eight checks, the list hides it and shows the items that fit on their own.
-- The control can be the only visible element. If the control itself is too large it is hidden. Render an empty state outside the list when there are no items.
+- `renderTruncator({ hiddenItemsCount })` is required. Like 1.x, the list renders a candidate for each possible positive count. At most one is visible. Keep each candidate lightweight and on one line. Give repeated controls unique IDs and avoid sharing a single element ref across them.
+- The browser lays out the chips first. Starting at the first overflow, the list tries the matching control and removes one more chip until the combination fits. Labels can grow or shrink at any count. A resize can select a different control without another React render.
+- The control can appear alone. If no control fits, the list shows the chips that fit on their own. Return `null` for silent overflow. Render an empty state outside the list when there are no items.
 
 ### Expand and collapse
 
@@ -81,7 +80,7 @@ return (
 | Trigger | What happens |
 | --- | --- |
 | Mount, new `children` or `renderTruncator`, changed `as`, `gap`, `maxRows`, `style` or `className` | The list fits before paint. |
-| Container width or detected CSS height limit changes | The list fits on the next frame, or passes control to `onResize`. |
+| Container width or detected CSS height limit changes | The list fits before paint, or passes control to `onResize`. |
 | `ref.current?.truncate()` | The list reads the current items and control immediately, bypassing any debounce. |
 | Only an item or control changes internally | Call `truncate()` after the new size takes effect. Only the container is observed. |
 
@@ -161,7 +160,7 @@ For a one-line list that used the 1.x automatic wrappers, keep the list semantic
 
 Drop the old `.tags` flex, overflow and spacing rules. Keep any visual styles you still need. For plain chips that already render a single element, omit `as="ul"` and pass those chips directly. The default root is a `div`.
 
-**Review control behavior.** 1.x created a control for every possible count, including zero. The new renderer runs only for overflow, may receive several positive counts while fitting, and should not perform side effects. Move analytics to the control's event handler. Labels can grow with the count without a reserved width.
+**Review control behavior.** 1.x included a zero-count control. The new renderer receives counts from the current list length down to one, even when everything fits. Keep it pure. Open menus and record analytics from the visible control's event handler. Keep state shared across counts in the parent.
 
 **Check narrow containers.** 1.x could count a clipped chip as visible when its control fit on the next row. `TruncatedRows` stops at the first chip that does not fit completely. If the first chip is wider than the container, the control can appear alone with the full count.
 
@@ -172,7 +171,7 @@ Drop the old `.tags` flex, overflow and spacing rules. Keep any visual styles yo
 | Text, fragments, automatic li wrappers | Use the adapter below. Count one DOM element per logical item. Replace `.react-truncate-list`, `[hidden]` and alternating-child selectors with your own classes. |
 | Expandable avatars or chips | Replace `alwaysShowTruncator` with the [caller-owned toggle](#expand-and-collapse). Keep the collapse button outside the list of data items until expanded. |
 | Always-visible action | Place the action beside the list in a flex parent. Give the list `flex: 1` and `min-width: 0`. Handle an empty list in the caller. |
-| Popover, tooltip or overflow menu | Use `items.slice(-hiddenItemsCount)` in the renderer for the hidden suffix. Group a separator and its label in one item. Keep pinned or stretching controls outside the measured items. |
+| Popover, tooltip or overflow menu | Use `items.slice(-hiddenItemsCount)` when the user opens the menu so you only build one menu. Group a separator and its label in one item. Keep pinned or stretching controls outside the measured items. |
 | Hide overflow silently | Pass `renderTruncator={() => null}`. |
 | Debounced table cells | Keep the [1.x callback shape](#schedule-resize-work). Only external width and CSS height-limit changes go through the callback. Initial measurement and fitting the control stay automatic. |
 | Server rendering | All items render before hydration. For a scrollable first paint, set a CSS height limit and `overflow: auto` on an outer container. |

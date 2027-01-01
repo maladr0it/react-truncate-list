@@ -14,7 +14,7 @@
 }
 
 .truncated-rows > [data-row-overflow],
-.truncated-rows > .truncated-rows__control:empty {
+.truncated-rows > .truncated-rows__control[hidden] {
   display: none !important;
 }
 
@@ -23,4 +23,8 @@
   width: max-content;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.truncated-rows__control > div:not([hidden]) {
+  display: flex;
 }

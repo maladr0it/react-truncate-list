@@ -19,7 +19,7 @@ test("the CommonJS entry renders all children without item wrappers before hydra
   );
   expect(html).toContain("<span>A</span><span>B</span>");
   expect(html).not.toContain("data-row-overflow");
-  expect(html).not.toContain("<button");
+  expect(html).toMatch(/class="truncated-rows__control" hidden/);
 });
 
 test("empty and short lists use only the height they need", async ({ page }) => {
@@ -191,8 +191,8 @@ test("the width slider updates the toggle immediately and debounces the second l
   await page.goto("/");
   await page.addStyleTag({ content: ".city, .list button, .more { width: 100px }" });
   await page.getByLabel("Items").fill("12");
-  const toggle = page.locator(".list button");
-  const delayed = page.locator(".debounced .more");
+  const toggle = page.locator(".list").getByRole("button");
+  const delayed = page.locator(".debounced .more:visible");
   await expect(toggle).toHaveText("+7 more");
   await expect(delayed).toHaveText("+7 more");
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
@@ -214,7 +214,7 @@ test("the width slider updates the toggle immediately and debounces the second l
   await expect(delayed).toHaveText("+11 more");
 });
 
-test("revealing batches keeps row positions relative to a vertically centered list", async ({ page }) => {
+test("row positions stay relative to a vertically centered list", async ({ page }) => {
   await page.goto("/");
   await page.addStyleTag({ content: ".preview { display: grid; align-items: center; height: 500px }" });
   await page.getByLabel("Items").fill("120");
